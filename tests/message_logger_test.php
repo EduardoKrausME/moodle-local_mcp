@@ -61,32 +61,27 @@ final class message_logger_test extends advanced_testcase {
     }
 
     /**
-     * Body tracing requires explicit admin opt-in to both logging settings.
+     * Body tracing requires the explicit messages level.
      *
      * @return void
      */
-    public function test_body_tracing_requires_both_plugin_settings(): void {
+    public function test_body_tracing_requires_messages_level(): void {
         $this->resetAfterTest();
 
+        unset_config('debuglevel', 'local_mcp');
         unset_config('debuglogging', 'local_mcp');
         unset_config('logmessages', 'local_mcp');
         $this->assertFalse(message_logger::enabled());
 
-        set_config('logmessages', 1, 'local_mcp');
-        $this->assertFalse(message_logger::enabled());
+        foreach ([0 => false, 1 => false, 2 => true, 3 => false, -1 => false, 'invalid' => false] as $level => $enabled) {
+            set_config('debuglevel', $level, 'local_mcp');
+            $this->assertSame($enabled, message_logger::enabled());
+        }
 
+        // A stale legacy opt-in cannot override an explicitly selected level.
         set_config('debuglogging', 1, 'local_mcp');
-        $this->assertTrue(message_logger::enabled());
-
-        set_config('logmessages', 0, 'local_mcp');
-        $this->assertFalse(message_logger::enabled());
-
         set_config('logmessages', 1, 'local_mcp');
-        set_config('debuglogging', 0, 'local_mcp');
-        $this->assertFalse(message_logger::enabled());
-
-        set_config('debuglogging', 1, 'local_mcp');
-        unset_config('logmessages', 'local_mcp');
+        set_config('debuglevel', 1, 'local_mcp');
         $this->assertFalse(message_logger::enabled());
     }
 

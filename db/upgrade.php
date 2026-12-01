@@ -64,5 +64,10 @@ function xmldb_local_mcp_upgrade(int $oldversion): bool {
         upgrade_plugin_savepoint(true, 2026102600, 'local', 'mcp');
     }
 
+    if ($oldversion < 2026113000) {
+        \local_mcp\diagnostics::migrate_legacy_settings();
+        upgrade_plugin_savepoint(true, 2026113000, 'local', 'mcp');
+    }
+
     return true;
 }

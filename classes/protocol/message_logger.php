@@ -39,10 +39,7 @@ final class message_logger {
      * @return bool Whether sensitive JSON-RPC body tracing is explicitly enabled.
      */
     public static function enabled(): bool {
-        if (!diagnostics::enabled()) {
-            return false;
-        }
-        return (string)get_config("local_mcp", "logmessages") === "1";
+        return diagnostics::level() === diagnostics::LEVEL_MESSAGES;
     }
 
     /**
@@ -57,7 +54,7 @@ final class message_logger {
             return;
         }
         foreach (self::format($direction, $side, $payload, $httpstatus) as $line) {
-            // Both local_mcp/debuglogging and local_mcp/logmessages must be enabled to trace bodies.
+            // Body tracing requires the explicit messages diagnostic level.
             // This helps diagnose protocol errors but can expose personal Moodle data in the PHP log.
             // phpcs:disable moodle.PHP.ForbiddenFunctions.FoundWithAlternative
             error_log($line);

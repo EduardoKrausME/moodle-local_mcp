@@ -41,8 +41,9 @@ final class translations_test extends advanced_testcase {
         $keys = [
             "settingsaccessttl", "settingsaccessttl_desc", "settingsrefreshttl",
             "settingsrefreshttl_desc", "settingscodettl", "settingscodettl_desc",
-            "settingsconfirmationttl", "settingsconfirmationttl_desc", "settingslogmessages",
-            "settingslogmessages_desc", "settingsrateread", "settingsratewrite",
+            "settingsconfirmationttl", "settingsconfirmationttl_desc", "settingsdebuglevel",
+            "settingsdebuglevel_desc", "settingsdebugleveloff", "settingsdebuglevelevents",
+            "settingsdebuglevelmessages", "settingsrateread", "settingsratewrite",
             "settingsrateoauth", "settingsauditretention", "clientcolname", "clientcolclientid",
             "clientcoltype", "clientcoldynamic", "clientcolenabled", "clientcolcreated",
             "clientcollastused", "cachedef_ratelimit", "cachedef_tooldefinitions",

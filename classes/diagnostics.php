@@ -32,6 +32,13 @@ use Throwable;
  * Log MCP request milestones and failures without spilling bearer tokens or payloads.
  */
 final class diagnostics {
+    /** @var int No optional diagnostic logging. */
+    public const LEVEL_OFF = 0;
+    /** @var int Structured diagnostic events only. */
+    public const LEVEL_EVENTS = 1;
+    /** @var int Structured events and redacted JSON-RPC messages. */
+    public const LEVEL_MESSAGES = 2;
+
     /** @var string|null A stable log identifier throughout the current PHP request. */
     private static ?string $requestid = null;
 
@@ -51,12 +58,50 @@ final class diagnostics {
     ];
 
     /**
-     * Check whether the administrator enabled diagnostic logging in Moodle settings.
+     * Resolve the configured diagnostic level, defaulting to off for invalid values.
      *
-     * @return bool True only when local_mcp/debuglogging is enabled.
+     * @return int Diagnostic level.
+     */
+    public static function level(): int {
+        $level = get_config('local_mcp', 'debuglevel');
+        if ($level === false) {
+            // Preserve effective logging on existing sites until the upgrade runs.
+            if ((string)get_config('local_mcp', 'debuglogging') !== '1') {
+                return self::LEVEL_OFF;
+            }
+            return (string)get_config('local_mcp', 'logmessages') === '1'
+                ? self::LEVEL_MESSAGES : self::LEVEL_EVENTS;
+        }
+        switch ((string)$level) {
+            case '1':
+                return self::LEVEL_EVENTS;
+            case '2':
+                return self::LEVEL_MESSAGES;
+            default:
+                return self::LEVEL_OFF;
+        }
+    }
+
+    /**
+     * Consolidate legacy logging settings during the plugin upgrade.
+     *
+     * @return void
+     */
+    public static function migrate_legacy_settings(): void {
+        if (get_config('local_mcp', 'debuglevel') === false) {
+            set_config('debuglevel', self::level(), 'local_mcp');
+        }
+        unset_config('debuglogging', 'local_mcp');
+        unset_config('logmessages', 'local_mcp');
+    }
+
+    /**
+     * Check whether structured diagnostic logging is enabled.
+     *
+     * @return bool True at either enabled diagnostic level.
      */
     public static function enabled(): bool {
-        return (string)get_config('local_mcp', 'debuglogging') === '1';
+        return self::level() !== self::LEVEL_OFF;
     }
 
     /**

@@ -22,6 +22,7 @@
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_mcp\diagnostics;
 use local_mcp\security\rate_limiter;
 
 defined('MOODLE_INTERNAL') || die;
@@ -63,14 +64,13 @@ if ($hassiteconfig) {
         get_string("settingsconfirmationttl_desc", "local_mcp"), 1800, 30);
     $settings->add($setting);
 
-    $setting = new admin_setting_configcheckbox("local_mcp/debuglogging",
-        get_string("settingsdebuglogging", "local_mcp"),
-        get_string("settingsdebuglogging_desc", "local_mcp"), 0);
-    $settings->add($setting);
-
-    $setting = new admin_setting_configcheckbox("local_mcp/logmessages",
-        get_string("settingslogmessages", "local_mcp"),
-        get_string("settingslogmessages_desc", "local_mcp"), 0);
+    $setting = new admin_setting_configselect("local_mcp/debuglevel",
+        get_string("settingsdebuglevel", "local_mcp"),
+        get_string("settingsdebuglevel_desc", "local_mcp"), diagnostics::LEVEL_OFF, [
+            diagnostics::LEVEL_OFF => get_string("settingsdebugleveloff", "local_mcp"),
+            diagnostics::LEVEL_EVENTS => get_string("settingsdebuglevelevents", "local_mcp"),
+            diagnostics::LEVEL_MESSAGES => get_string("settingsdebuglevelmessages", "local_mcp"),
+        ]);
     $settings->add($setting);
 
     $setting = new admin_setting_configtext("local_mcp/rateread",

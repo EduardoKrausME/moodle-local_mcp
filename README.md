@@ -158,17 +158,15 @@ Refresh the ChatGPT MCP connection's tool discovery after updating the plugin.
 
 PHP diagnostic logging is disabled by default, including full JSON-RPC request
 and response bodies. To follow MCP calls and check whether they completed or
-failed, enable **Log MCP diagnostic events to PHP error_log** in the plugin's
+failed, select **Enabled: diagnostic events** under **MCP debug level** in the plugin's
 administration settings. There is no need to edit Moodle's `config.php`.
-The `local_mcp/debuglogging` option enables **metadata-only** events (request
+The `local_mcp/debuglevel` setting defaults to 0 (disabled); level 1 enables **metadata-only** events (request
 ID, tool name, outcome, duration and sanitized error information) for
 `server.php`, `read.php` and `write.php`. It does not require Moodle developer
 debugging or expose tool arguments by default.
 
-For unusually difficult protocol problems, also enable
-**Log MCP JSON messages to PHP error_log**. The separate `local_mcp/logmessages`
-checkbox defaults to off and works only while diagnostic event logging is
-enabled. It traces incoming and outgoing JSON-RPC bodies, with numbered
+For unusually difficult protocol problems, select level 2,
+**Enabled: diagnostic events and JSON-RPC messages**. It includes diagnostic events and traces incoming and outgoing JSON-RPC bodies, with numbered
 fragments for large messages and best-effort redaction of recognized secrets
 and binaries. **Other personal Moodle data can still appear in these logs**,
 so restrict PHP log access and retention, use body tracing only for a limited
@@ -226,7 +224,7 @@ update_course accept summaryformat=1 (HTML), and update_course accepts categoryi
 Course changes check Moodle capabilities on the course and destination category.
 
 For unexpected tools/call exceptions, the server returns a generic error with
-a diagnostic reference. When the `local_mcp/debuglogging` setting is enabled, the server also
+a diagnostic reference. When `local_mcp/debuglevel` is set to 1 or 2, the server also
 logs the PHP exception class and sanitized source location under that
 reference, allowing failed MCP calls to be correlated with the PHP log.
 Metadata diagnostics never include bearer tokens or tool argument values.
@@ -334,10 +332,9 @@ request. Modern `tools/call` responses include `resultType: complete`. Existing 
 `2025-06-18` `initialize` handshake continue to receive the legacy layout.
 
 By default the plugin writes neither MCP request parameters nor complete
-JSON-RPC responses to PHP logs. With `local_mcp/debuglogging` enabled,
-sanitized metadata and exception references can be inspected; the separate
-`local_mcp/logmessages` option is required to trace full message bodies
-and should only be enabled briefly in a protected environment.
+JSON-RPC responses to PHP logs. With `local_mcp/debuglevel` set to 1,
+sanitized metadata and exception references can be inspected; level 2 also traces
+redacted message bodies and should only be enabled briefly in a protected environment.
 
 For security, pass OAuth access tokens only in the `Authorization: Bearer` header.
 MCP query-string tokens (`?token=` and `?toke=`) are not supported.
@@ -532,7 +529,7 @@ Revoking a Connection immediately invalidates:
 
 ## Optional PHP error log diagnostics
 
-When the `local_mcp/debuglogging` option is enabled in Moodle's plugin
+When `local_mcp/debuglevel` is set to 1 or 2 in Moodle's plugin
 settings, the MCP server records significant lifecycle events and errors through
 PHP `error_log()`; when disabled, none of these diagnostic entries
 are emitted. Each line starts with `[local_mcp]` followed by a single-line

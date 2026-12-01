@@ -44,14 +44,43 @@ final class diagnostics_test extends advanced_testcase {
     public function test_debug_logging_requires_explicit_plugin_setting(): void {
         $this->resetAfterTest();
 
+        unset_config('debuglevel', 'local_mcp');
         unset_config('debuglogging', 'local_mcp');
+        unset_config('logmessages', 'local_mcp');
         $this->assertFalse(diagnostics::enabled());
 
-        set_config('debuglogging', 0, 'local_mcp');
-        $this->assertFalse(diagnostics::enabled());
+        foreach ([0 => false, 1 => true, 2 => true, 3 => false, -1 => false, 'invalid' => false] as $level => $enabled) {
+            set_config('debuglevel', $level, 'local_mcp');
+            $this->assertSame($enabled, diagnostics::enabled());
+        }
+    }
 
+    /**
+     * All legacy combinations retain their effective level and obsolete settings are removed.
+     *
+     * @return void
+     */
+    public function test_migrate_legacy_debug_settings(): void {
+        $this->resetAfterTest();
+
+        foreach ([[0, 0, 0], [0, 1, 0], [1, 0, 1], [1, 1, 2]] as [$events, $messages, $level]) {
+            unset_config('debuglevel', 'local_mcp');
+            set_config('debuglogging', $events, 'local_mcp');
+            set_config('logmessages', $messages, 'local_mcp');
+            $this->assertSame($level, diagnostics::level());
+            diagnostics::migrate_legacy_settings();
+            $this->assertSame((string)$level, (string)get_config('local_mcp', 'debuglevel'));
+            $this->assertFalse(get_config('local_mcp', 'debuglogging'));
+            $this->assertFalse(get_config('local_mcp', 'logmessages'));
+            diagnostics::migrate_legacy_settings();
+            $this->assertSame($level, diagnostics::level());
+        }
+
+        set_config('debuglevel', 0, 'local_mcp');
         set_config('debuglogging', 1, 'local_mcp');
-        $this->assertTrue(diagnostics::enabled());
+        set_config('logmessages', 1, 'local_mcp');
+        diagnostics::migrate_legacy_settings();
+        $this->assertSame(diagnostics::LEVEL_OFF, diagnostics::level());
     }
 
     /**
