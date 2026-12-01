@@ -103,7 +103,7 @@ final class mcp_server {
             diagnostics::event('request_received', [
                 'side' => $this->side,
                 'http_method' => (string)($_SERVER['REQUEST_METHOD'] ?? ''),
-                'auth_source' => (isset($_GET['toke']) || isset($_GET['token']))
+                'auth_source' => http::has_query_credentials()
                     ? 'rejected_query_token' : http::authorization_source(),
             ]);
             // Some MCP clients probe metadata appended to server.php. Serve only the
