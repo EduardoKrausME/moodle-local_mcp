@@ -38,14 +38,22 @@ final class oauth_bearer_only_test extends advanced_testcase {
      * @return void
      */
     public function test_bearer_accepts_authorization_header(): void {
-        $oldget = $_GET;
+        $oldquery = $_SERVER['QUERY_STRING'] ?? null;
         $oldheader = $_SERVER['HTTP_AUTHORIZATION'] ?? null;
         try {
-            $_GET = [];
+            $_SERVER['QUERY_STRING'] = '';
             $_SERVER['HTTP_AUTHORIZATION'] = 'Bearer mcp_at_example';
+            $this->assertFalse(http::has_query_credentials());
+            $this->assertSame(['Bearer mcp_at_example', 'mcp_at_example'], http::bearer());
+            $_SERVER['QUERY_STRING'] = 'side=server&note=token%3Dexample&tokenized=value';
+            $this->assertFalse(http::has_query_credentials());
             $this->assertSame(['Bearer mcp_at_example', 'mcp_at_example'], http::bearer());
         } finally {
-            $_GET = $oldget;
+            if ($oldquery === null) {
+                unset($_SERVER['QUERY_STRING']);
+            } else {
+                $_SERVER['QUERY_STRING'] = $oldquery;
+            }
             if ($oldheader === null) {
                 unset($_SERVER['HTTP_AUTHORIZATION']);
             } else {
@@ -58,17 +66,21 @@ final class oauth_bearer_only_test extends advanced_testcase {
      * @return void
      */
     public function test_bearer_accepts_redirected_authorization_header(): void {
-        $oldget = $_GET;
+        $oldquery = $_SERVER['QUERY_STRING'] ?? null;
         $direct = $_SERVER['HTTP_AUTHORIZATION'] ?? null;
         $redirect = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? null;
         try {
-            $_GET = [];
+            $_SERVER['QUERY_STRING'] = '';
             unset($_SERVER['HTTP_AUTHORIZATION']);
             $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] = 'Bearer mcp_at_redirect_example';
             $this->assertSame('redirect_http_authorization', http::authorization_source());
             $this->assertSame(['Bearer mcp_at_redirect_example', 'mcp_at_redirect_example'], http::bearer());
         } finally {
-            $_GET = $oldget;
+            if ($oldquery === null) {
+                unset($_SERVER['QUERY_STRING']);
+            } else {
+                $_SERVER['QUERY_STRING'] = $oldquery;
+            }
             if ($direct === null) {
                 unset($_SERVER['HTTP_AUTHORIZATION']);
             } else {
@@ -86,15 +98,19 @@ final class oauth_bearer_only_test extends advanced_testcase {
      * @return void
      */
     public function test_bearer_rejects_malformed_authorization_header(): void {
-        $oldget = $_GET;
+        $oldquery = $_SERVER['QUERY_STRING'] ?? null;
         $oldheader = $_SERVER['HTTP_AUTHORIZATION'] ?? null;
         try {
-            $_GET = [];
+            $_SERVER['QUERY_STRING'] = '';
             $_SERVER['HTTP_AUTHORIZATION'] = 'Basic abc';
             $this->expectException(api_exception::class);
             http::bearer();
         } finally {
-            $_GET = $oldget;
+            if ($oldquery === null) {
+                unset($_SERVER['QUERY_STRING']);
+            } else {
+                $_SERVER['QUERY_STRING'] = $oldquery;
+            }
             if ($oldheader === null) {
                 unset($_SERVER['HTTP_AUTHORIZATION']);
             } else {
@@ -105,19 +121,24 @@ final class oauth_bearer_only_test extends advanced_testcase {
 
     /**
      * @dataProvider legacy_query_parameters
-     * @param string $key Disallowed URL parameter.
+     * @param string $querystring Query containing a disallowed credential name.
      * @return void
      */
-    public function test_bearer_rejects_query_credentials(string $key): void {
-        $oldget = $_GET;
+    public function test_bearer_rejects_query_credentials(string $querystring): void {
+        $oldquery = $_SERVER['QUERY_STRING'] ?? null;
         $oldheader = $_SERVER['HTTP_AUTHORIZATION'] ?? null;
         try {
-            $_GET = [$key => 'mcp_example'];
+            $_SERVER['QUERY_STRING'] = $querystring;
+            $this->assertTrue(http::has_query_credentials());
             $_SERVER['HTTP_AUTHORIZATION'] = 'Bearer mcp_at_example';
             $this->expectException(api_exception::class);
             http::bearer();
         } finally {
-            $_GET = $oldget;
+            if ($oldquery === null) {
+                unset($_SERVER['QUERY_STRING']);
+            } else {
+                $_SERVER['QUERY_STRING'] = $oldquery;
+            }
             if ($oldheader === null) {
                 unset($_SERVER['HTTP_AUTHORIZATION']);
             } else {
@@ -130,6 +151,17 @@ final class oauth_bearer_only_test extends advanced_testcase {
      * @return array
      */
     public static function legacy_query_parameters(): array {
-        return [['token'], ['toke']];
+        return [
+            ['token=mcp_example'],
+            ['toke=mcp_example'],
+            ['token='],
+            ['toke'],
+            ['token[]=mcp_example'],
+            ['toke[nested]=mcp_example'],
+            ['%74oken=mcp_example'],
+            ['side=server&token='],
+            ['token=first&token=second'],
+            ['toke%5B%5D='],
+        ];
     }
 }

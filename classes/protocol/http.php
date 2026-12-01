@@ -156,6 +156,23 @@ final class http {
     }
 
     /**
+     * Detect forbidden credential names in the URL, regardless of their values.
+     *
+     * The PHP input filter checks the original GET input without reading token values.
+     * Parse the server query string as well to cover rewritten URLs and CLI tests.
+     * Moodle's optional_param() also reads POST data and cannot distinguish URL credentials.
+     *
+     * @return bool Whether either legacy query parameter is present.
+     */
+    public static function has_query_credentials(): bool {
+        if (filter_has_var(INPUT_GET, 'toke') || filter_has_var(INPUT_GET, 'token')) {
+            return true;
+        }
+        parse_str((string)($_SERVER['QUERY_STRING'] ?? ''), $queryparams);
+        return array_key_exists('toke', $queryparams) || array_key_exists('token', $queryparams);
+    }
+
+    /**
      * Read the OAuth bearer token from a request header.
      *
      * Query-string credentials are rejected; MCP no longer issues manual
@@ -164,7 +181,7 @@ final class http {
      * @return array Authorization header and raw access token.
      */
     public static function bearer(): array {
-        if (array_key_exists('toke', $_GET) || array_key_exists('token', $_GET)) {
+        if (self::has_query_credentials()) {
             self::reject_bearer('query_credentials_rejected');
         }
 
