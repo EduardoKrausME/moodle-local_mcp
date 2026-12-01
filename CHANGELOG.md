@@ -39,6 +39,28 @@
 
 **Deployment:** updating this repository does not install the plugin on a Moodle site. Deploy the files, run Moodle's plugin upgrade, and refresh MCP tool discovery before using the new APIs.
 
+## 1.4.10 - 2026-11-26
+
+- Added confirmed course module metadata editing through `rename_course_module`, including names, sanitized HTML descriptions and course-page visibility, with optimistic metadata checks and native rename synchronization.
+- Expanded confirmed section metadata editing to support HTML summaries and concurrency checks without replacing section activities.
+- Added localized, safe API error explanations and confirmation-token lifetime metadata and rejection reasons, without exposing debug details.
+- Refined course completion activity replacement with explicit access review, more specific published-content validation and diagnostics; extended regression coverage for metadata, confirmations and completion safeguards.
+
+**Comparison:** [1.4.9...1.4.10](https://github.com/EduardoKrausME/moodle-local_mcp/compare/1.4.9...1.4.10)
+
+## 1.4.9 - 2026-11-26
+
+- Added confirmed native activity move, hide and show tools, with course-specific locking, source and destination ordering checks and optimistic position hashes.
+- Added conservative replacement of equivalent view-only completion criteria, preserving historical completion evidence, validating published content and requiring dependency review.
+- Hardened confirmation consumption and workflow failure handling; permit a fresh confirmed retry for idempotent moves rather than replaying uncertain writes.
+- Isolated failing tool providers and missing native tools, preserved fail-closed authorization, and contained optional tracing failures.
+- Improved safe public Moodle error handling and preserved exact HTML, CSS and JavaScript source arguments during WRITE text normalization.
+- Modernized the workflow MCP App with JSON-RPC host negotiation, legacy fallback, localized accessible states, dark mode, cancellation handling and step/generation checks. Redacted host metadata and app HTML from diagnostics.
+- Standardized activity creation descriptions as sanitized HTML, enabled course-page display by default with explicit opt-out, and retained the legacy label content alias.
+- Extended PHP and JavaScript regression coverage for activity positioning, completion replacement, tool discovery, workflow safety, logging and source-code integrity.
+
+**Comparison:** [1.4.8...1.4.9](https://github.com/EduardoKrausME/moodle-local_mcp/compare/1.4.8...1.4.9)
+
 ## 1.4.8 - 2026-11-24
 
 - Normalized blank-line spacing in the extension manager, Assignment tool, documentation and test files to match Moodle coding standards.
