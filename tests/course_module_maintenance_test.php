@@ -147,4 +147,90 @@ final class course_module_maintenance_test extends advanced_testcase {
             "name" => "Existing assignment"], $identity);
     }
 
+    /**
+     * Exercise actual creation through add_moduleinfo, including the zero-valued
+     * grade and file size options and the duplicate check after creation.
+     *
+     * @covers \mcptool_assign\write\create_activity
+     * @covers \local_mcp\write\tool\activity_create_base
+     */
+    public function test_assignment_creates_file_only_activity_without_grade(): void {
+        global $DB, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course(["numsections" => 2]);
+        $existing = $this->getDataGenerator()->create_module("page", [
+            "course" => $course->id,
+            "section" => 1,
+            "name" => "Existing workshop",
+        ]);
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $tool = registry::get_tools()["assign_create_activity"];
+        $args = [
+            "courseid" => $course->id,
+            "sectionnum" => 1,
+            "name" => "Portfolio submission",
+            "intro" => "<p>Submit the completed plan.</p>",
+            "showdescription" => true,
+            "allowsubmissionsfromdate" => 0,
+            "duedate" => 0,
+            "cutoffdate" => 0,
+            "gradingduedate" => 0,
+            "grade" => 0,
+            "file_submissions" => true,
+            "maxfiles" => 1,
+            "maxbytes" => 0,
+            "onlinetext" => false,
+            "submissiondrafts" => true,
+        ];
+        $preview = $tool->preview($args, $identity);
+        $this->assertTrue($preview["file_enabled"]);
+        $this->assertFalse($preview["onlinetext_enabled"]);
+        $this->assertSame(0.0, $preview["grade"]);
+        $this->assertEquals(0, $DB->count_records("assign", ["course" => $course->id]));
+
+        $result = $tool->execute($args, $identity);
+        $this->assertEquals($course->id, $result["courseid"]);
+        $this->assertSame("assign", $result["module"]);
+        $cm = get_coursemodule_from_id("assign", $result["cmid"], $course->id, false, MUST_EXIST);
+        $this->assertEquals($result["instanceid"], $cm->instance);
+        $this->assertEquals(1, $cm->showdescription);
+        $this->assertEquals(1, $DB->get_field("course_sections", "section", ["id" => $cm->section], MUST_EXIST));
+        $assignment = $DB->get_record("assign", ["id" => $cm->instance], "*", MUST_EXIST);
+        $this->assertEquals(0, $assignment->grade);
+        $this->assertEquals(0, $assignment->duedate);
+        $this->assertEquals(1, $assignment->submissiondrafts);
+        $this->assertEquals(1, $assignment->maxattempts);
+        $expectedmethod = defined("ASSIGN_ATTEMPT_REOPEN_METHOD_NONE")
+            ? constant("ASSIGN_ATTEMPT_REOPEN_METHOD_NONE") : ASSIGN_ATTEMPT_REOPEN_METHOD_MANUAL;
+        $this->assertSame($expectedmethod, $assignment->attemptreopenmethod);
+        $this->assertStringContainsString("Submit the completed plan.", $assignment->intro);
+
+        $fileconfig = [
+            "assignment" => $cm->instance,
+            "subtype" => "assignsubmission",
+            "plugin" => "file",
+        ];
+        $this->assertEquals(1, $DB->get_field("assign_plugin_config", "value",
+            $fileconfig + ["name" => "enabled"], MUST_EXIST));
+        $this->assertEquals(1, $DB->get_field("assign_plugin_config", "value",
+            $fileconfig + ["name" => "maxfilesubmissions"], MUST_EXIST));
+        $this->assertEquals(0, $DB->get_field("assign_plugin_config", "value",
+            $fileconfig + ["name" => "maxsubmissionsizebytes"], MUST_EXIST));
+        $this->assertEquals(0, $DB->get_field("assign_plugin_config", "value", [
+            "assignment" => $cm->instance,
+            "subtype" => "assignsubmission",
+            "plugin" => "onlinetext",
+            "name" => "enabled",
+        ], MUST_EXIST));
+
+        try {
+            $tool->execute($args, $identity);
+            $this->fail("A duplicate assignment must not be created.");
+        } catch (api_exception $e) {
+            $this->assertEquals(1, $DB->count_records("assign", ["course" => $course->id]));
+            $this->assertTrue($DB->record_exists("course_modules", ["id" => $existing->cmid]));
+        }
+    }
+
 }

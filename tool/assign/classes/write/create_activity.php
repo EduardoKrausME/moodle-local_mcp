@@ -115,7 +115,10 @@ final class create_activity extends activity_create_base {
         $info->markingallocation = 0;
         $info->markinganonymous = 0;
         $info->maxattempts = 1;
-        $info->attemptreopenmethod = ASSIGN_ATTEMPT_REOPEN_METHOD_NONE;
+        // Moodle 5.2 removed the "none" method. A single permitted attempt
+        // prevents reopening even when the compatible manual method is used.
+        $info->attemptreopenmethod = defined("ASSIGN_ATTEMPT_REOPEN_METHOD_NONE")
+            ? constant("ASSIGN_ATTEMPT_REOPEN_METHOD_NONE") : ASSIGN_ATTEMPT_REOPEN_METHOD_MANUAL;
         $info->assignsubmission_onlinetext_enabled = $this->online_text_enabled($a) ? 1 : 0;
         $info->assignsubmission_file_enabled = $this->file_submissions_enabled($a) ? 1 : 0;
         $info->assignsubmission_file_maxfiles = (int)($a["maxfiles"] ?? 5);
