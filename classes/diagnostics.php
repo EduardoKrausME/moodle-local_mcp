@@ -244,8 +244,8 @@ final class diagnostics {
     private static function clean(string $value): string {
         // Strip all URL strings (query parameters frequently carry MCP credentials).
         $value = preg_replace('~https?://[^\\s<>"\\x27]+~i', '[url]', $value);
-        // Access and confirmation tokens use the same "mcp_" prefix.
-        $value = preg_replace('/mcp_[A-Za-z0-9_-]{12,}/', '[token]', $value);
+        // Match generated credentials, not ordinary MCP tool names.
+        $value = preg_replace('/mcp_(?:(?:at|rt|code|confirm)_[A-Za-z0-9_-]+|[A-Za-z0-9_-]{43,})/', '[token]', $value);
         // Bearer credentials must be redacted even after the token itself was replaced.
         $value = preg_replace('/\\bBearer\\s+(?:\\[token\\]|[^\\s&]+)/i', 'Bearer=[redacted]', $value);
         $value = preg_replace('/\\b(Bearer|authorization|password|secret|toke|token)\\s*[:=]\\s*[^\\s&]+/i',

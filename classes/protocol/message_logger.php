@@ -31,9 +31,8 @@ use local_mcp\diagnostics;
  * Trace JSON-RPC payloads without logging bearer headers or known secret fields.
  */
 final class message_logger {
-    private const PART_BYTES = 7000;
-    private const MAX_PARTS = 64;
-    private const MAX_TEXT_BYTES = 4096;
+    // Small ASCII fragments leave room for JSON escaping and the PHP-FPM log prefix.
+    private const PART_BYTES = 300;
 
     /**
      * @return bool Whether sensitive JSON-RPC body tracing is explicitly enabled.
@@ -63,7 +62,7 @@ final class message_logger {
     }
 
     /**
-     * Format bounded, numbered lines correlated with the other MCP diagnostics.
+     * Format complete, numbered lines correlated with the other MCP diagnostics.
      *
      * @param string $direction Message direction.
      * @param string $side Endpoint.
@@ -79,14 +78,14 @@ final class message_logger {
             $json = '{"error":"unserializable_message"}';
         }
         $length = strlen($json);
-        $parts = max(1, min(self::MAX_PARTS, (int)ceil($length / self::PART_BYTES)));
+        $parts = max(1, (int)ceil($length / self::PART_BYTES));
         $base = json_decode(substr(diagnostics::format('INFO', 'protocol_message', [
             'side' => $side, 'httpstatus' => $httpstatus,
         ]), strlen('[local_mcp] ')), true);
         $base['direction'] = $direction;
         $base['message_bytes'] = $length;
         $base['parts'] = $parts;
-        $base['truncated'] = $length > self::PART_BYTES * self::MAX_PARTS;
+        $base['truncated'] = false;
         $lines = [];
         for ($part = 0; $part < $parts; $part++) {
             $record = $base;
@@ -152,15 +151,12 @@ final class message_logger {
         }
         $value = preg_replace('~data:(?:image|audio|video|application)/[^\s"<>]+~i', '[binary omitted]', $value);
         $value = preg_replace('/\bBearer\s+[^\s"\\\\]+/i', 'Bearer [REDACTED]', $value);
-        $value = preg_replace('/\bmcp_[A-Za-z0-9_-]{12,}\b/', '[REDACTED]', $value);
+        $value = preg_replace('/\bmcp_(?:(?:at|rt|code|confirm)_[A-Za-z0-9_-]+|[A-Za-z0-9_-]{43,})\b/', '[REDACTED]', $value);
         $value = preg_replace('/("[a-z0-9_]*(?:password|passwd|passphrase|secret|token|authorization|api_key)'
             . '[a-z0-9_]*"\s*:\s*")[^"]*/i',
             '$1[REDACTED]', $value);
         $value = preg_replace('~(https?://[^\s?"<>]+)\?[^\s"<>]+~i', '$1?[query redacted]', $value);
         $value = preg_replace('~[A-Za-z0-9+/]{128,}={0,2}~', '[base64 omitted]', $value);
-        if (strlen($value) > self::MAX_TEXT_BYTES) {
-            $value = substr($value, 0, self::MAX_TEXT_BYTES) . '[text truncated]';
-        }
         return $value;
     }
 }

@@ -145,6 +145,59 @@ final class message_logger_test extends advanced_testcase {
     }
 
     /**
+     * A full catalog must survive both the old 64-part and 4096-byte text limits.
+     *
+     * @return void
+     */
+    public function test_full_tool_catalog_can_be_reassembled(): void {
+        $description = str_repeat('Descrição completa do conteúdo. ', 200) . ' FINAL mcp_create_activity';
+        $payload = ['result' => ['tools' => array_fill(0, 400, [
+            'name' => 'mcp_create_activity',
+            'description' => $description,
+        ])]];
+        $lines = message_logger::format('outgoing', 'server', $payload, 200);
+        $this->assertGreaterThan(64, count($lines));
+        $json = '';
+        foreach ($lines as $index => $line) {
+            $record = json_decode(substr($line, strlen('[local_mcp] ')), true);
+            $this->assertSame($index + 1, $record['part']);
+            $this->assertSame(count($lines), $record['parts']);
+            $this->assertFalse($record['truncated']);
+            $json .= $record['payload_fragment'];
+        }
+        $this->assertGreaterThan(448000, strlen($json));
+        $this->assertSame($record['message_bytes'], strlen($json));
+        $this->assertSame($payload, json_decode($json, true));
+    }
+
+    /**
+     * Tool names must remain visible while generated credentials are masked.
+     *
+     * @return void
+     */
+    public function test_tool_names_and_free_text_credentials(): void {
+        $secrets = [
+            'mcp_at_' . str_repeat('A', 43),
+            'mcp_rt_' . str_repeat('B', 64),
+            'mcp_code_' . str_repeat('C', 43),
+            'mcp_confirm_' . str_repeat('D', 43),
+            'mcp_' . str_repeat('E', 43),
+        ];
+        $lines = message_logger::format('outgoing', 'server', [
+            'name' => 'mcp_create_activity',
+            'description' => 'mcp_save_content ' . implode(' ', $secrets),
+        ], 200);
+        $log = implode("\n", $lines);
+        $this->assertStringContainsString('mcp_create_activity', $log);
+        $this->assertStringContainsString('mcp_save_content', $log);
+        foreach ($secrets as $secret) {
+            $this->assertStringNotContainsString($secret, $log);
+        }
+        $event = diagnostics::format('INFO', 'tool_call', ['tool' => 'mcp_create_activity']);
+        $this->assertStringContainsString('mcp_create_activity', $event);
+    }
+
+    /**
      * Alternative password field names must be redacted in tool arguments and JSON text.
      */
     public function test_password_variants_are_redacted_in_nested_payloads(): void {
