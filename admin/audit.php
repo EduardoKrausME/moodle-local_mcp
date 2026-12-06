@@ -101,7 +101,9 @@ $total = $DB->count_records_sql('SELECT COUNT(a.id)' . $from, $params);
 $pagesize = 50;
 $maxrows = $export === 'csv' ? 5000 : $pagesize;
 $offset = $export === 'csv' ? 0 : $page * $pagesize;
-$records = $DB->get_records_sql('SELECT a.*, u.firstname, u.lastname, c.name AS clientname'
+$namefields = \core_user\fields::get_name_fields();
+$nameselect = implode(', ', array_map(static fn($field) => 'u.' . $field, $namefields));
+$records = $DB->get_records_sql("SELECT a.*, u.id AS audituserid, {$nameselect}, c.name AS clientname"
     . $from . ' ORDER BY a.timecreated DESC, a.id DESC', $params, $offset, $maxrows);
 $rows = [];
 foreach ($records as $record) {
@@ -115,8 +117,14 @@ foreach ($records as $record) {
     if (in_array((int)$record->clientid, $chatgptids, true)) {
         $clientname = 'ChatGPT (' . $clientname . ')';
     }
-    $username = trim(fullname((object)['firstname' => $record->firstname ?? '',
-        'lastname' => $record->lastname ?? '']));
+    $username = '';
+    if ($record->audituserid !== null) {
+        $user = new stdClass();
+        foreach ($namefields as $field) {
+            $user->$field = $record->$field ?? '';
+        }
+        $username = trim(fullname($user));
+    }
     $rows[] = [
         'time' => userdate($record->timecreated),
         'event' => $record->event,
