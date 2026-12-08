@@ -46,6 +46,7 @@ use local_mcp\write\tool\show_activity;
 use local_mcp\write\tool\create_question;
 use local_mcp\write\tool\create_question_category;
 use local_mcp\write\tool\import_gift_question_bank;
+use local_mcp\write\tool\create_question_bank;
 use local_mcp\write\tool\bulk_create_courses;
 use local_mcp\write\tool\create_category;
 use local_mcp\write\tool\create_course;
@@ -119,6 +120,9 @@ final class registry {
             update_section::class,
             update_user::class,
         ];
+        if (create_question_bank::is_supported()) {
+            $classes[] = create_question_bank::class;
+        }
         $conflicts = [];
         $tools = tool_provider_loader::collect_builtins($classes, tool_interface::class, $conflicts);
         return tool_provider_loader::collect($tools, manager::write_providers(),
