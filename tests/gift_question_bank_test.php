@@ -381,4 +381,96 @@ final class gift_question_bank_test extends advanced_testcase {
             ["contextid" => $ctx->id, "name" => "Child import"]));
     }
 
+
+    /**
+     * The public error message identifies authorized module contexts in the same course.
+     */
+    public function test_course_context_error_suggests_available_bank_contexts(): void {
+        global $CFG, $DB;
+        if ((int)$CFG->version < 2025041400) {
+            $this->markTestSkipped("Native shared question banks require Moodle 5+.");
+        }
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $ctx = context_course::instance($course->id);
+        $identity = new authenticated_identity((int)get_admin()->id, "test", ["mcp:write"]);
+        $args = ["contextid" => $ctx->id, "name" => "GIFT context hint", "gift" => $this->gift()];
+        $before = $DB->count_records("question_categories", ["contextid" => $ctx->id]);
+
+        $othercourse = $this->getDataGenerator()->create_course();
+        $otherbank = $this->getDataGenerator()->create_module("qbank", ["course" => $othercourse->id]);
+        $otherctx = context_module::instance((int)$otherbank->cmid);
+
+        try {
+            gift_import_service::inspect($args, $identity);
+            $this->fail("Course context must be rejected.");
+        } catch (api_exception $e) {
+            $this->assertSame("gift_requires_module_context", $e->machinecode);
+            $this->assertSame([], $e->details["supported_contextids"]);
+            $this->assertStringContainsString("No authorized module question bank context", $e->get_public_message());
+        }
+
+        $bank = $this->getDataGenerator()->create_module("qbank", ["course" => $course->id]);
+        $bankctx = context_module::instance((int)$bank->cmid);
+        try {
+            gift_import_service::inspect($args, $identity);
+            $this->fail("Course context must be rejected.");
+        } catch (api_exception $e) {
+            $this->assertSame("gift_requires_module_context", $e->machinecode);
+            $this->assertSame([(int)$bankctx->id], $e->details["supported_contextids"]);
+            $this->assertSame((int)$bankctx->id, $e->details["recommended_contextid"]);
+            $this->assertStringContainsString("Use contextid " . $bankctx->id . ".", $e->get_public_message());
+            $this->assertStringContainsString("parentid or categoryid", $e->get_public_message());
+        }
+
+        $second = $this->getDataGenerator()->create_module("qbank", ["course" => $course->id]);
+        $secondctx = context_module::instance((int)$second->cmid);
+        try {
+            gift_import_service::inspect($args, $identity);
+            $this->fail("Course context must be rejected.");
+        } catch (api_exception $e) {
+            $this->assertSame("gift_requires_module_context", $e->machinecode);
+            $this->assertEqualsCanonicalizing([(int)$bankctx->id, (int)$secondctx->id],
+                $e->details["supported_contextids"]);
+            $this->assertNotContains((int)$otherctx->id, $e->details["supported_contextids"]);
+            $this->assertArrayNotHasKey("recommended_contextid", $e->details);
+            $this->assertStringContainsString("Choose a contextid", $e->get_public_message());
+            $this->assertStringContainsString((string)$bankctx->id, $e->get_public_message());
+            $this->assertStringContainsString((string)$secondctx->id, $e->get_public_message());
+        }
+        $this->assertSame($before, $DB->count_records("question_categories", ["contextid" => $ctx->id]));
+    }
+
+    /**
+     * A bank without the required write capabilities must not be suggested.
+     */
+    public function test_course_context_error_omits_bank_without_import_permission(): void {
+        global $CFG, $DB;
+        if ((int)$CFG->version < 2025041400) {
+            $this->markTestSkipped("Native shared question banks require Moodle 5+.");
+        }
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $ctx = context_course::instance($course->id);
+        $user = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($user->id, $course->id, "editingteacher");
+        $roleid = $DB->get_field("role", "id", ["shortname" => "editingteacher"], MUST_EXIST);
+        $bank = $this->getDataGenerator()->create_module("qbank", ["course" => $course->id]);
+        $bankctx = context_module::instance((int)$bank->cmid);
+        assign_capability("moodle/question:add", CAP_PROHIBIT, $roleid, $bankctx->id);
+        $this->setUser($user);
+        $identity = new authenticated_identity((int)$user->id, "test", ["mcp:write"]);
+        $args = ["contextid" => $ctx->id, "name" => "GIFT permission hint", "gift" => $this->gift()];
+        try {
+            gift_import_service::inspect($args, $identity);
+            $this->fail("Course context must be rejected.");
+        } catch (api_exception $e) {
+            $this->assertSame("gift_requires_module_context", $e->machinecode);
+            $this->assertNotContains((int)$bankctx->id, $e->details["supported_contextids"]);
+            $this->assertArrayNotHasKey("recommended_contextid", $e->details);
+        }
+    }
+
 }
