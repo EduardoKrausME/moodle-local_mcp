@@ -316,9 +316,10 @@ final class gift_question_bank_test extends advanced_testcase {
     }
 
     /**
-     * A legacy course category can be selected for import even on Moodle 5+.
+     * Preview must match the native importer's supported contexts.
      */
-    public function test_existing_course_category_can_be_preflighted(): void {
+    public function test_existing_course_category_matches_native_importer(): void {
+        global $CFG, $DB;
         $this->resetAfterTest();
         $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course();
@@ -333,9 +334,51 @@ final class gift_question_bank_test extends advanced_testcase {
             "categoryid" => (int)$category["id"],
             "gift" => $this->gift(),
         ];
-        $result = gift_import_service::inspect($args, $identity);
-        $this->assertSame("existing", $result["mode"]);
-        $this->assertSame((int)$category["id"], $result["categoryid"]);
+        if ((int)$CFG->version >= 2025041400) {
+            try {
+                gift_import_service::inspect($args, $identity);
+                $this->fail("Course context must be rejected before confirmation.");
+            } catch (api_exception $e) {
+                $this->assertSame("gift_requires_module_context", $e->machinecode);
+            }
+            $this->assertFalse($DB->record_exists("question_bank_entries",
+                ["questioncategoryid" => (int)$category["id"]]));
+        } else {
+            $result = gift_import_service::inspect($args, $identity);
+            $this->assertSame("existing", $result["mode"]);
+            $this->assertSame((int)$category["id"], $result["categoryid"]);
+        }
+    }
+
+    /**
+     * New child categories in legacy course contexts cannot be imported on Moodle 5+.
+     */
+    public function test_new_course_category_matches_native_importer(): void {
+        global $CFG, $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $ctx = context_course::instance($course->id);
+        $identity = new authenticated_identity((int)get_admin()->id, "test", ["mcp:write"]);
+        $parent = bank_service::create_category([
+            "contextid" => $ctx->id, "name" => "Legacy parent",
+        ], $identity);
+        $args = ["contextid" => $ctx->id, "parentid" => (int)$parent["id"],
+            "name" => "Child import", "gift" => $this->gift()];
+        if ((int)$CFG->version >= 2025041400) {
+            try {
+                gift_import_service::inspect($args, $identity);
+                $this->fail("Course context must be rejected before confirmation.");
+            } catch (api_exception $e) {
+                $this->assertSame("gift_requires_module_context", $e->machinecode);
+            }
+        } else {
+            $preview = gift_import_service::inspect($args, $identity);
+            $this->assertSame("create", $preview["mode"]);
+            $this->assertSame(3, $preview["question_count"]);
+        }
+        $this->assertFalse($DB->record_exists("question_categories",
+            ["contextid" => $ctx->id, "name" => "Child import"]));
     }
 
 }
