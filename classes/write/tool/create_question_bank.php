@@ -54,7 +54,7 @@ final class create_question_bank extends base_tool {
 
     public function get_description(): string {
         return "Create a native Moodle shared mod_qbank in the course after confirmation. "
-            . "Returns its module context ID. Does not move legacy categories or import questions.";
+            . "Returns its cmid for GIFT imports. Does not move legacy categories or import questions.";
     }
 
     public function get_required_capability(): string {

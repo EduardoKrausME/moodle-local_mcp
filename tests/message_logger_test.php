@@ -226,7 +226,7 @@ final class message_logger_test extends advanced_testcase {
         $lines = message_logger::format('incoming', 'server', [
             'method' => 'tools/call',
             'params' => ['name' => 'import_gift_question_bank', 'arguments' => [
-                'contextid' => 118,
+                'courseid' => 12, 'cmid' => 118,
                 'gift' => $gift,
             ]],
             'content' => [['type' => 'text', 'text' => json_encode(['gift' => $gift])]],

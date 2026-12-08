@@ -27,6 +27,7 @@ namespace local_mcp\read\tool;
 use coding_exception;
 use context;
 use local_mcp\question\bank_service;
+use local_mcp\exception\api_exception;
 use local_mcp\security\authenticated_identity;
 
 /**
@@ -57,7 +58,9 @@ final class list_question_categories extends base_tool {
      * @return string
      */
     public function get_description(): string {
-        return 'List all categories in one Moodle question bank context.';
+        return 'List categories by courseid and optional question bank cmid. '
+            . 'For GIFT imports use the same courseid and cmid as the import. '
+            . 'Legacy contextid is accepted only for other context types.';
     }
 
     /**
@@ -75,7 +78,12 @@ final class list_question_categories extends base_tool {
      * @return array
      */
     public function get_input_schema(): array {
-        return $this->object_schema(['contextid' => ['type' => 'integer', 'minimum' => 1]], ['contextid']);
+        return $this->object_schema([
+            'courseid' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Course ID (preferred).'],
+            'cmid' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Quiz or shared bank course-module ID.'],
+            'contextid' => ['type' => 'integer', 'minimum' => 1,
+                'description' => 'Legacy context selector only; omit when using courseid and cmid.'],
+        ]);
     }
 
     /**
@@ -86,6 +94,16 @@ final class list_question_categories extends base_tool {
      * @throws coding_exception
      */
     public function resolve_context(array $a): context {
+        if (isset($a['courseid'])) {
+            if (isset($a['contextid'])) {
+                throw new api_exception('invalid_question_context', 400);
+            }
+            return bank_service::resolve_course_bank_context($a);
+        }
+        if (!isset($a['contextid']) || isset($a['cmid'])) {
+            throw new api_exception('invalid_question_context', 400, '', [],
+                'Provide courseid and, for a module bank, cmid.');
+        }
         return context::instance_by_id((int)$a['contextid'], MUST_EXIST);
     }
 
@@ -97,6 +115,13 @@ final class list_question_categories extends base_tool {
      * @return array
      */
     public function execute(array $a, authenticated_identity $identity): array {
-        return bank_service::categories((int)$a['contextid']);
+        $result = bank_service::categories((int)$this->resolve_context($a)->id);
+        if (isset($a['courseid'])) {
+            foreach ($result['categories'] as &$category) {
+                unset($category['contextid']);
+            }
+            unset($category);
+        }
+        return $result;
     }
 }

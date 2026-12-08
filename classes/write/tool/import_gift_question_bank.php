@@ -65,9 +65,11 @@ final class import_gift_question_bank extends base_tool {
      */
     public function get_input_schema(): array {
         return $this->object_schema([
-            "contextid" => ["type" => "integer", "minimum" => 1,
-                "description" => "Question bank context from list_question_banks with gift_import_supported=true. "
-                    . "Moodle 5+ requires a module context for both import modes."],
+            "courseid" => ["type" => "integer", "minimum" => 1,
+                "description" => "ID of the course containing the destination question bank."],
+            "cmid" => ["type" => "integer", "minimum" => 1,
+                "description" => "Course module ID (cmid) of a quiz or shared question bank from list_question_banks. "
+                    . "Required on Moodle 5+. Omit only for a course-level bank on earlier Moodle versions."],
             "categoryid" => ["type" => "integer", "minimum" => 1,
                 "description" => "Existing destination category ID. When set, omit name, parentid, info and idnumber."],
             "name" => ["type" => "string", "minLength" => 1,
@@ -79,7 +81,7 @@ final class import_gift_question_bank extends base_tool {
             "gift" => ["type" => "string", "minLength" => 1, "maxLength" => 2097152,
                 "description" => "Entire UTF-8 GIFT file as plain text, up to 2 MiB and 500 questions. "
                     . "Use blank lines between questions. Embedded category directives are not supported."],
-        ], ["contextid", "gift"]);
+        ], ["courseid", "gift"]);
     }
 
     /**
@@ -87,7 +89,7 @@ final class import_gift_question_bank extends base_tool {
      * @return context Selected Moodle question-bank context.
      */
     public function resolve_context(array $arguments): context {
-        return context::instance_by_id((int)$arguments["contextid"], MUST_EXIST);
+        return gift_import_service::resolve_context($arguments);
     }
 
     /**

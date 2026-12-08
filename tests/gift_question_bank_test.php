@@ -27,7 +27,7 @@ namespace local_mcp;
 use advanced_testcase;
 use context_course;
 use context_module;
-use context_system;
+use context;
 use local_mcp\exception\api_exception;
 use local_mcp\question\bank_service;
 use local_mcp\question\gift_import_service;
@@ -64,6 +64,18 @@ final class gift_question_bank_test extends advanced_testcase {
     }
 
     /**
+     * @param context $ctx Internal context used by the fixture.
+     * @return array External course/module selector.
+     */
+    private function target(context $ctx): array {
+        $args = ["courseid" => (int)$ctx->get_course_context()->instanceid];
+        if ($ctx->contextlevel === CONTEXT_MODULE) {
+            $args["cmid"] = (int)$ctx->instanceid;
+        }
+        return $args;
+    }
+
+    /**
      * @return string A GIFT file containing different question types.
      */
     private function gift(): string {
@@ -79,17 +91,23 @@ final class gift_question_bank_test extends advanced_testcase {
         global $DB;
 
         [$ctx, $identity] = $this->setup_import();
-        $args = ["contextid" => $ctx->id, "name" => "GIFT Test Category",
+        $args = $this->target($ctx) + ["name" => "GIFT Test Category",
             "idnumber" => "GIFT-TEST-001", "gift" => $this->gift()];
         $tool = registry::get_tools()["import_gift_question_bank"];
 
         $preview = $tool->preview($args, $identity);
         $this->assertSame(3, $preview["question_count"]);
+        $this->assertArrayNotHasKey("contextid", $preview);
+        $this->assertSame($args["courseid"], $preview["courseid"]);
+        $this->assertSame($args["cmid"] ?? null, $preview["cmid"]);
         $this->assertFalse($DB->record_exists("question_categories",
             ["name" => "GIFT Test Category", "contextid" => $ctx->id]));
 
         $result = $tool->execute($args, $identity);
         $this->assertSame(3, $result["question_count"]);
+        $this->assertArrayNotHasKey("contextid", $result);
+        $this->assertSame($args["courseid"], $result["courseid"]);
+        $this->assertSame($args["cmid"] ?? null, $result["cmid"]);
         $this->assertCount(3, array_unique($result["question_ids"]));
         $this->assertSame("GIFT-TEST-001", $DB->get_field("question_categories",
             "idnumber", ["id" => $result["categoryid"]]));
@@ -120,7 +138,7 @@ final class gift_question_bank_test extends advanced_testcase {
         global $DB;
 
         [$ctx, $identity] = $this->setup_import();
-        $args = ["contextid" => $ctx->id, "name" => "Do Not Create",
+        $args = $this->target($ctx) + ["name" => "Do Not Create",
             "gift" => "\$CATEGORY: elsewhere\n\n::Q1::A? {=Yes ~No}\n"];
         $this->expectException(api_exception::class);
         try {
@@ -138,7 +156,7 @@ final class gift_question_bank_test extends advanced_testcase {
         global $DB;
 
         [$ctx, $identity] = $this->setup_import();
-        $args = ["contextid" => $ctx->id, "name" => "Approved Import",
+        $args = $this->target($ctx) + ["name" => "Approved Import",
             "gift" => $this->gift()];
         $server = new mcp_server("write");
         $method = new ReflectionMethod(mcp_server::class, "call_tool");
@@ -168,9 +186,29 @@ final class gift_question_bank_test extends advanced_testcase {
         $this->assertTrue($tool->requires_confirmation());
         $this->assertContains("gift", $tool->get_input_schema()["required"]);
         $this->expectException(api_exception::class);
-        $tool->preview(["contextid" => $ctx->id, "name" => "Empty",
+        $tool->preview($this->target($ctx) + ["name" => "Empty",
             "gift" => ""], $identity);
     }
+    /**
+     * Legacy context IDs must not be accepted by the public MCP importer.
+     */
+    public function test_mcp_rejects_contextid_argument(): void {
+        global $DB;
+        [$ctx, $identity] = $this->setup_import();
+        $args = $this->target($ctx) + ["contextid" => (int)$ctx->id,
+            "name" => "Unexpected context argument", "gift" => $this->gift()];
+        $server = new mcp_server("write");
+        $method = new ReflectionMethod(mcp_server::class, "call_tool");
+        $method->setAccessible(true);
+        try {
+            $method->invoke($server, "import_gift_question_bank", $args, [], $identity, "test-access-token");
+            $this->fail("The public MCP schema must reject contextid.");
+        } catch (api_exception $e) {
+            $this->assertFalse($DB->record_exists("question_categories",
+                ["name" => "Unexpected context argument", "contextid" => $ctx->id]));
+        }
+    }
+
     /**
      * Reuse the selected category without creating any new category.
      */
@@ -185,7 +223,7 @@ final class gift_question_bank_test extends advanced_testcase {
         ], $identity);
         $categoryid = (int)$category["id"];
         $before = $DB->count_records("question_categories", ["contextid" => $ctx->id]);
-        $args = ["contextid" => $ctx->id, "categoryid" => $categoryid, "gift" => $this->gift()];
+        $args = $this->target($ctx) + ["categoryid" => $categoryid, "gift" => $this->gift()];
         $tool = registry::get_tools()["import_gift_question_bank"];
 
         $preview = $tool->preview($args, $identity);
@@ -225,8 +263,13 @@ final class gift_question_bank_test extends advanced_testcase {
             "contextid" => $ctx->id,
             "name" => "Context-restricted QA",
         ], $identity);
-        $args = [
-            "contextid" => context_system::instance()->id,
+        $othercourse = $this->getDataGenerator()->create_course();
+        $otherctx = context_course::instance($othercourse->id);
+        if ($ctx->contextlevel === CONTEXT_MODULE) {
+            $otherbank = $this->getDataGenerator()->create_module("qbank", ["course" => $othercourse->id]);
+            $otherctx = context_module::instance((int)$otherbank->cmid);
+        }
+        $args = $this->target($otherctx) + [
             "categoryid" => (int)$category["id"],
             "gift" => $this->gift(),
         ];
@@ -243,9 +286,7 @@ final class gift_question_bank_test extends advanced_testcase {
             "contextid" => $ctx->id,
             "name" => "Immutable QA",
         ], $identity);
-        $args = [
-            "contextid" => $ctx->id,
-            "categoryid" => (int)$category["id"],
+        $args = $this->target($ctx) + ["categoryid" => (int)$category["id"],
             "name" => "Unexpected replacement name",
             "gift" => $this->gift(),
         ];
@@ -258,9 +299,7 @@ final class gift_question_bank_test extends advanced_testcase {
      */
     public function test_duplicate_names_in_gift_are_rejected(): void {
         [$ctx, $identity] = $this->setup_import();
-        $args = [
-            "contextid" => $ctx->id,
-            "name" => "No duplicated questions",
+        $args = $this->target($ctx) + ["name" => "No duplicated questions",
             "gift" => "::Same name::First question? {=Yes ~No}\n\n"
                 . "::Same name::Second question? {=Yes ~No}\n",
         ];
@@ -279,14 +318,14 @@ final class gift_question_bank_test extends advanced_testcase {
             "contextid" => $ctx->id,
             "name" => "Confirmed QA",
         ], $identity);
-        $args = [
-            "contextid" => $ctx->id,
-            "categoryid" => (int)$category["id"],
+        $args = $this->target($ctx) + ["categoryid" => (int)$category["id"],
             "gift" => $this->gift(),
         ];
         $tool = registry::get_tools()["import_gift_question_bank"];
         $schema = $tool->get_input_schema();
-        $this->assertContains("contextid", $schema["required"]);
+        $this->assertContains("courseid", $schema["required"]);
+        $this->assertArrayHasKey("cmid", $schema["properties"]);
+        $this->assertArrayNotHasKey("contextid", $schema["properties"]);
         $this->assertContains("gift", $schema["required"]);
         $this->assertNotContains("name", $schema["required"]);
         $this->assertArrayHasKey("categoryid", $schema["properties"]);
@@ -329,9 +368,7 @@ final class gift_question_bank_test extends advanced_testcase {
             "contextid" => $ctx->id,
             "name" => "Legacy course QA",
         ], $identity);
-        $args = [
-            "contextid" => $ctx->id,
-            "categoryid" => (int)$category["id"],
+        $args = $this->target($ctx) + ["categoryid" => (int)$category["id"],
             "gift" => $this->gift(),
         ];
         if ((int)$CFG->version >= 2025041400) {
@@ -363,7 +400,7 @@ final class gift_question_bank_test extends advanced_testcase {
         $parent = bank_service::create_category([
             "contextid" => $ctx->id, "name" => "Legacy parent",
         ], $identity);
-        $args = ["contextid" => $ctx->id, "parentid" => (int)$parent["id"],
+        $args = $this->target($ctx) + ["parentid" => (int)$parent["id"],
             "name" => "Child import", "gift" => $this->gift()];
         if ((int)$CFG->version >= 2025041400) {
             try {
@@ -383,9 +420,9 @@ final class gift_question_bank_test extends advanced_testcase {
 
 
     /**
-     * The public error message identifies authorized module contexts in the same course.
+     * A course-only import on Moodle 5+ asks for cmid, never contextid.
      */
-    public function test_course_context_error_suggests_available_bank_contexts(): void {
+    public function test_missing_cmid_error_does_not_expose_context_ids(): void {
         global $CFG, $DB;
         if ((int)$CFG->version < 2025041400) {
             $this->markTestSkipped("Native shared question banks require Moodle 5+.");
@@ -395,82 +432,83 @@ final class gift_question_bank_test extends advanced_testcase {
         $course = $this->getDataGenerator()->create_course();
         $ctx = context_course::instance($course->id);
         $identity = new authenticated_identity((int)get_admin()->id, "test", ["mcp:write"]);
-        $args = ["contextid" => $ctx->id, "name" => "GIFT context hint", "gift" => $this->gift()];
+        $args = ["courseid" => (int)$course->id, "name" => "GIFT target", "gift" => $this->gift()];
         $before = $DB->count_records("question_categories", ["contextid" => $ctx->id]);
-
-        $othercourse = $this->getDataGenerator()->create_course();
-        $otherbank = $this->getDataGenerator()->create_module("qbank", ["course" => $othercourse->id]);
-        $otherctx = context_module::instance((int)$otherbank->cmid);
-
+        $this->getDataGenerator()->create_module("qbank", ["course" => $course->id]);
         try {
             gift_import_service::inspect($args, $identity);
-            $this->fail("Course context must be rejected.");
+            $this->fail("Moodle 5+ requires a bank cmid.");
         } catch (api_exception $e) {
             $this->assertSame("gift_requires_module_context", $e->machinecode);
-            $this->assertSame([], $e->details["supported_contextids"]);
-            $this->assertStringContainsString("No authorized module question bank context", $e->get_public_message());
-        }
-
-        $bank = $this->getDataGenerator()->create_module("qbank", ["course" => $course->id]);
-        $bankctx = context_module::instance((int)$bank->cmid);
-        try {
-            gift_import_service::inspect($args, $identity);
-            $this->fail("Course context must be rejected.");
-        } catch (api_exception $e) {
-            $this->assertSame("gift_requires_module_context", $e->machinecode);
-            $this->assertSame([(int)$bankctx->id], $e->details["supported_contextids"]);
-            $this->assertSame((int)$bankctx->id, $e->details["recommended_contextid"]);
-            $this->assertStringContainsString("Use contextid " . $bankctx->id . ".", $e->get_public_message());
-            $this->assertStringContainsString("parentid or categoryid", $e->get_public_message());
-        }
-
-        $second = $this->getDataGenerator()->create_module("qbank", ["course" => $course->id]);
-        $secondctx = context_module::instance((int)$second->cmid);
-        try {
-            gift_import_service::inspect($args, $identity);
-            $this->fail("Course context must be rejected.");
-        } catch (api_exception $e) {
-            $this->assertSame("gift_requires_module_context", $e->machinecode);
-            $this->assertEqualsCanonicalizing([(int)$bankctx->id, (int)$secondctx->id],
-                $e->details["supported_contextids"]);
-            $this->assertNotContains((int)$otherctx->id, $e->details["supported_contextids"]);
-            $this->assertArrayNotHasKey("recommended_contextid", $e->details);
-            $this->assertStringContainsString("Choose a contextid", $e->get_public_message());
-            $this->assertStringContainsString((string)$bankctx->id, $e->get_public_message());
-            $this->assertStringContainsString((string)$secondctx->id, $e->get_public_message());
+            $this->assertStringContainsString("cmid", $e->get_public_message());
+            $this->assertStringNotContainsString("contextid", $e->get_public_message());
+            $this->assertArrayNotHasKey("supported_contextids", $e->details);
         }
         $this->assertSame($before, $DB->count_records("question_categories", ["contextid" => $ctx->id]));
     }
 
     /**
-     * A bank without the required write capabilities must not be suggested.
+     * A CMID must belong to the requested course.
      */
-    public function test_course_context_error_omits_bank_without_import_permission(): void {
-        global $CFG, $DB;
-        if ((int)$CFG->version < 2025041400) {
-            $this->markTestSkipped("Native shared question banks require Moodle 5+.");
-        }
-        $this->resetAfterTest();
-        $this->setAdminUser();
-        $course = $this->getDataGenerator()->create_course();
-        $ctx = context_course::instance($course->id);
+    public function test_rejects_cmid_from_another_course(): void {
+        [$ctx, $identity] = $this->setup_import();
+        $othercourse = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module("quiz", ["course" => $othercourse->id]);
+        $args = ["courseid" => (int)$ctx->get_course_context()->instanceid,
+            "cmid" => (int)$quiz->cmid, "name" => "Wrong course", "gift" => $this->gift()];
+        $this->expectException(api_exception::class);
+        gift_import_service::inspect($args, $identity);
+    }
+
+    /**
+     * An unrelated activity cannot be used as a question bank.
+     */
+    public function test_rejects_non_bank_cmid(): void {
+        [$ctx, $identity] = $this->setup_import();
+        $courseid = (int)$ctx->get_course_context()->instanceid;
+        $page = $this->getDataGenerator()->create_module("page", ["course" => $courseid]);
+        $this->expectException(api_exception::class);
+        gift_import_service::inspect(["courseid" => $courseid, "cmid" => (int)$page->cmid,
+            "name" => "Wrong module", "gift" => $this->gift()], $identity);
+    }
+
+    /**
+     * The resolved module still enforces the connected user's permissions.
+     */
+    public function test_resolved_cmid_requires_question_add_permission(): void {
+        global $DB;
+        [$ctx, $identity] = $this->setup_import();
+        $courseid = (int)$ctx->get_course_context()->instanceid;
+        $quiz = $this->getDataGenerator()->create_module("quiz", ["course" => $courseid]);
+        $bankctx = context_module::instance((int)$quiz->cmid);
         $user = $this->getDataGenerator()->create_user();
-        $this->getDataGenerator()->enrol_user($user->id, $course->id, "editingteacher");
+        $this->getDataGenerator()->enrol_user($user->id, $courseid, "editingteacher");
         $roleid = $DB->get_field("role", "id", ["shortname" => "editingteacher"], MUST_EXIST);
-        $bank = $this->getDataGenerator()->create_module("qbank", ["course" => $course->id]);
-        $bankctx = context_module::instance((int)$bank->cmid);
         assign_capability("moodle/question:add", CAP_PROHIBIT, $roleid, $bankctx->id);
         $this->setUser($user);
         $identity = new authenticated_identity((int)$user->id, "test", ["mcp:write"]);
-        $args = ["contextid" => $ctx->id, "name" => "GIFT permission hint", "gift" => $this->gift()];
         try {
-            gift_import_service::inspect($args, $identity);
-            $this->fail("Course context must be rejected.");
+            gift_import_service::inspect(["courseid" => $courseid, "cmid" => (int)$quiz->cmid,
+                "name" => "Not allowed", "gift" => $this->gift()], $identity);
+            $this->fail("Permission must be checked against the resolved bank.");
         } catch (api_exception $e) {
-            $this->assertSame("gift_requires_module_context", $e->machinecode);
-            $this->assertNotContains((int)$bankctx->id, $e->details["supported_contextids"]);
-            $this->assertArrayNotHasKey("recommended_contextid", $e->details);
+            $this->assertSame("permission_denied", $e->machinecode);
         }
     }
 
+    /**
+     * Category discovery works with the same course/module selector.
+     */
+    public function test_list_categories_by_course_and_cmid(): void {
+        [$ctx, $identity] = $this->setup_import();
+        $category = bank_service::create_category([
+            "contextid" => $ctx->id, "name" => "Discoverable category",
+        ], $identity);
+        $tool = new \local_mcp\read\tool\list_question_categories();
+        $args = $this->target($ctx);
+        $this->assertSame((int)$ctx->id, (int)$tool->resolve_context($args)->id);
+        $categories = array_column($tool->execute($args, $identity)["categories"], null, "id");
+        $this->assertArrayHasKey((int)$category["id"], $categories);
+        $this->assertArrayNotHasKey("contextid", $categories[(int)$category["id"]]);
+    }
 }
