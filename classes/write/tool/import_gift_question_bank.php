@@ -66,7 +66,7 @@ final class import_gift_question_bank extends base_tool {
     public function get_input_schema(): array {
         return $this->object_schema([
             "contextid" => ["type" => "integer", "minimum" => 1,
-                "description" => "Existing question bank context from list_question_banks."],
+                "description" => "Question bank context from list_question_banks with gift_import_supported=true. Moodle 5+ requires a module context for both import modes."],
             "categoryid" => ["type" => "integer", "minimum" => 1,
                 "description" => "Existing destination category ID. When set, omit name, parentid, info and idnumber."],
             "name" => ["type" => "string", "minLength" => 1,
