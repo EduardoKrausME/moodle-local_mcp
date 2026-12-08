@@ -814,7 +814,7 @@ arguments, safeguards and an example workflow.
 
 Question banks use Moodle's context model. In Moodle 5.0+, a course may have multiple
 banks (shared `mod_qbank` modules and quiz banks); Moodle 4.5 also uses course
-contexts. Always resolve the right `contextid` before adding categories:
+contexts. Use course and module IDs to select a destination for GIFT imports:
 
 1. READ `list_question_banks({"courseid": 42})` returns bank contexts, module IDs and
    `gift_import_supported` (context compatibility, not a permission grant).
@@ -822,9 +822,9 @@ contexts. Always resolve the right `contextid` before adding categories:
    GIFT import requires a module context. WRITE `create_question_bank({"courseid": 42,
    "name": "Course shared bank"})` creates a native shared `mod_qbank` in section 0
    after preview and confirmation, with both activity-management and qbank-add
-   capabilities checked. It returns the real context ID without migrating old
+   capabilities checked. Use the returned `cmid` for imports, without migrating old
    categories or creating a quiz. On older Moodle versions this tool is not exposed.
-2. READ `list_question_categories({"courseid": 12, "cmid": 123})` lists category IDs.
+2. READ `list_question_categories({"courseid": 42, "cmid": 123})` lists category IDs.
 3. READ `search_questions({"categoryid": 7, "query": "geometry"})` searches
    latest versions. READ `get_question({"questionid": 99})` returns the answer data.
 4. WRITE `create_question_category` adds a category; WRITE `create_question`

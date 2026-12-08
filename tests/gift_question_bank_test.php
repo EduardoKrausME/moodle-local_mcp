@@ -190,6 +190,26 @@ final class gift_question_bank_test extends advanced_testcase {
             "gift" => ""], $identity);
     }
     /**
+     * Legacy context IDs must not be accepted by the public MCP importer.
+     */
+    public function test_mcp_rejects_contextid_argument(): void {
+        global $DB;
+        [$ctx, $identity] = $this->setup_import();
+        $args = $this->target($ctx) + ["contextid" => (int)$ctx->id,
+            "name" => "Unexpected context argument", "gift" => $this->gift()];
+        $server = new mcp_server("write");
+        $method = new ReflectionMethod(mcp_server::class, "call_tool");
+        $method->setAccessible(true);
+        try {
+            $method->invoke($server, "import_gift_question_bank", $args, [], $identity, "test-access-token");
+            $this->fail("The public MCP schema must reject contextid.");
+        } catch (api_exception $e) {
+            $this->assertFalse($DB->record_exists("question_categories",
+                ["name" => "Unexpected context argument", "contextid" => $ctx->id]));
+        }
+    }
+
+    /**
      * Reuse the selected category without creating any new category.
      */
     public function test_import_into_existing_category_is_atomic_and_preserves_metadata(): void {
