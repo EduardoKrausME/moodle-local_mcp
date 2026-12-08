@@ -90,7 +90,7 @@ final class create_question_bank_test extends advanced_testcase {
         $parent = bank_service::create_category([
             "contextid" => (int)$ctx->id, "name" => "Import parent",
         ], $identity);
-        $import = ["contextid" => (int)$ctx->id, "parentid" => (int)$parent["id"],
+        $import = ["courseid" => (int)$course->id, "cmid" => (int)$result["cmid"], "parentid" => (int)$parent["id"],
             "name" => "Imported QA", "gift" => "::QA1::Example? {=Yes ~No}"];
         $this->assertSame(1, gift_import_service::inspect($import, $identity)["question_count"]);
         $imported = gift_import_service::execute($import, $identity);

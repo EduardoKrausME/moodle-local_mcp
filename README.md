@@ -824,7 +824,7 @@ contexts. Always resolve the right `contextid` before adding categories:
    after preview and confirmation, with both activity-management and qbank-add
    capabilities checked. It returns the real context ID without migrating old
    categories or creating a quiz. On older Moodle versions this tool is not exposed.
-2. READ `list_question_categories({"contextid": 123})` lists category IDs.
+2. READ `list_question_categories({"courseid": 12, "cmid": 123})` lists category IDs.
 3. READ `search_questions({"categoryid": 7, "query": "geometry"})` searches
    latest versions. READ `get_question({"questionid": 99})` returns the answer data.
 4. WRITE `create_question_category` adds a category; WRITE `create_question`
@@ -866,28 +866,29 @@ WRITE `import_gift_question_bank` receives UTF-8 GIFT text and imports up to
 Moodle's native GIFT parser and importer handle the content. Each batch requires
 the usual MCP preview and one-time confirmation token; preview never writes.
 
-Use `list_question_banks` to discover a `contextid` with `gift_import_supported: true`.
-This flag only describes context compatibility; permissions and target categories
-are still validated. Choose one of these two modes:
+Use `list_question_banks` with `courseid` to discover a bank with
+`gift_import_supported: true`. Pass its course-module ID (`cmid`) together
+with `courseid`; the plugin resolves and authorizes the context internally.
+On Moodle 5+, `cmid` is required; on earlier versions omit it for a course-level
+bank. For category discovery, call `list_question_categories` with the same
+course/module selector. Do not pass a context ID to the importer.
 
-- **Existing category:** pass `contextid`, `categoryid` and `gift`. The category must
-  belong to that context. Do not pass `name`, `parentid`, `info` or `idnumber`.
-  This mode requires `moodle/question:add`. On Moodle 5.x the category must
-  belong to a module-backed bank, even if the category already exists.
-- **New category:** pass `contextid`, `name` and `gift` (optionally `parentid`,
-  `info` and `idnumber`). This mode requires both
-  `moodle/question:managecategory` and `moodle/question:add`. On Moodle 5.x,
-  both modes require a module (`qbank` or `quiz`) context;
-  Moodle 4.5 supports a course context. On Moodle 5.x, create a shared bank
-  explicitly if none exists, then list its categories and select a parent within
-  that same context. Legacy categories require a separate native migration;
-  neither discovery nor import silently migrates them.
+- **Existing category:** pass `courseid`, `cmid` (when applicable), `categoryid`
+  and `gift`. The category must belong to the resolved bank. Do not pass
+  `name`, `parentid`, `info` or `idnumber`. Requires `moodle/question:add`.
+- **New category:** pass `courseid`, `cmid` (when applicable), `name` and `gift`
+  (optionally `parentid`, `info` and `idnumber`). Requires
+  `moodle/question:managecategory` and `moodle/question:add`.
+  The module must be a quiz or shared question bank in the specified course.
+  Create a shared bank explicitly if needed; legacy course categories require
+  a separate native migration and are not moved automatically.
 
 Existing-category example:
 
 ```json
 {
-  "contextid": 496,
+  "courseid": 12,
+  "cmid": 496,
   "categoryid": 44,
   "gift": "::Capital::What is the capital of France? {=Paris ~Rome ~Berlin}\n\n::Earth::The Earth is round. {TRUE}"
 }
@@ -897,7 +898,8 @@ New-category example:
 
 ```json
 {
-  "contextid": 123,
+  "courseid": 12,
+  "cmid": 496,
   "parentid": 0,
   "name": "Geography – October 2026",
   "idnumber": "GEO-OCT-2026",

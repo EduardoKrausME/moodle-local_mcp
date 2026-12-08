@@ -57,6 +57,33 @@ final class bank_service {
         return $driver::banks($courseid, $identity);
     }
 
+    /**
+     * Resolve an external course/module target without exposing Moodle context IDs.
+     *
+     * @param array $arguments Course ID and optional course-module ID.
+     * @return \context Selected course or question bank module context.
+     */
+    public static function resolve_course_bank_context(array $arguments): \context {
+        if (!is_int($arguments["courseid"] ?? null) || $arguments["courseid"] < 1) {
+            throw new \local_mcp\exception\api_exception("invalid_question_bank_course", 400);
+        }
+        $courseid = $arguments["courseid"];
+        $coursectx = \context_course::instance($courseid, MUST_EXIST);
+        if (!array_key_exists("cmid", $arguments)) {
+            return $coursectx;
+        }
+        if (!is_int($arguments["cmid"]) || $arguments["cmid"] < 1) {
+            throw new \local_mcp\exception\api_exception("invalid_question_bank_cmid", 400);
+        }
+        $cm = get_coursemodule_from_id("", $arguments["cmid"], $courseid, false, IGNORE_MISSING);
+        if (!$cm || (int)$cm->course !== $courseid || !in_array($cm->modname, ["qbank", "quiz"], true) ||
+                !empty($cm->deletioninprogress)) {
+            throw new \local_mcp\exception\api_exception("invalid_question_bank_cmid", 400, "", [],
+                "Use the cmid of a quiz or shared question bank belonging to the specified course.");
+        }
+        return \context_module::instance((int)$cm->id, MUST_EXIST);
+    }
+
     public static function categories(int $contextid): array {
         $driver = question_bank_factory::driver();
         return $driver::categories($contextid);
