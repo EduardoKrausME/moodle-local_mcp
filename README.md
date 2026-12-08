@@ -816,7 +816,14 @@ Question banks use Moodle's context model. In Moodle 5.0+, a course may have mul
 banks (shared `mod_qbank` modules and quiz banks); Moodle 4.5 also uses course
 contexts. Always resolve the right `contextid` before adding categories:
 
-1. READ `list_question_banks({"courseid": 42})` returns bank contexts and module IDs.
+1. READ `list_question_banks({"courseid": 42})` returns bank contexts, module IDs and
+   `gift_import_supported` (context compatibility, not a permission grant).
+   On Moodle 5+, course contexts remain visible for legacy inspection, but native
+   GIFT import requires a module context. WRITE `create_question_bank({"courseid": 42,
+   "name": "Course shared bank"})` creates a native shared `mod_qbank` in section 0
+   after preview and confirmation, with both activity-management and qbank-add
+   capabilities checked. It returns the real context ID without migrating old
+   categories or creating a quiz. On older Moodle versions this tool is not exposed.
 2. READ `list_question_categories({"contextid": 123})` lists category IDs.
 3. READ `search_questions({"categoryid": 7, "query": "geometry"})` searches
    latest versions. READ `get_question({"questionid": 99})` returns the answer data.
@@ -859,17 +866,22 @@ WRITE `import_gift_question_bank` receives UTF-8 GIFT text and imports up to
 Moodle's native GIFT parser and importer handle the content. Each batch requires
 the usual MCP preview and one-time confirmation token; preview never writes.
 
-Use `list_question_banks` to discover `contextid`. Choose one of these two modes:
+Use `list_question_banks` to discover a `contextid` with `gift_import_supported: true`.
+This flag only describes context compatibility; permissions and target categories
+are still validated. Choose one of these two modes:
 
 - **Existing category:** pass `contextid`, `categoryid` and `gift`. The category must
   belong to that context. Do not pass `name`, `parentid`, `info` or `idnumber`.
-  This mode supports already-existing course-context categories on Moodle 5.x
-  as well as module-context banks, and requires `moodle/question:add`.
+  This mode requires `moodle/question:add`. On Moodle 5.x the category must
+  belong to a module-backed bank, even if the category already exists.
 - **New category:** pass `contextid`, `name` and `gift` (optionally `parentid`,
   `info` and `idnumber`). This mode requires both
   `moodle/question:managecategory` and `moodle/question:add`. On Moodle 5.x,
-  newly created banks require a module (`qbank` or `quiz`) context;
-  Moodle 4.5 supports a course context.
+  both modes require a module (`qbank` or `quiz`) context;
+  Moodle 4.5 supports a course context. On Moodle 5.x, create a shared bank
+  explicitly if none exists, then list its categories and select a parent within
+  that same context. Legacy categories require a separate native migration;
+  neither discovery nor import silently migrates them.
 
 Existing-category example:
 

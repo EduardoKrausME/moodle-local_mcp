@@ -219,6 +219,28 @@ final class message_logger_test extends advanced_testcase {
     }
 
     /**
+     * GIFT payloads must never disclose question content or answer keys in protocol traces.
+     */
+    public function test_gift_payload_is_replaced_with_diagnostic_metadata(): void {
+        $gift = "::Private question::Example? {=Private correct answer ~Private distractor}";
+        $lines = message_logger::format('incoming', 'server', [
+            'method' => 'tools/call',
+            'params' => ['name' => 'import_gift_question_bank', 'arguments' => [
+                'contextid' => 118,
+                'gift' => $gift,
+            ]],
+            'content' => [['type' => 'text', 'text' => json_encode(['gift' => $gift])]],
+        ]);
+        $log = implode("\n", $lines);
+        $this->assertStringNotContainsString('Private question', $log);
+        $this->assertStringNotContainsString('Private correct answer', $log);
+        $this->assertStringNotContainsString('Private distractor', $log);
+        $this->assertStringContainsString('import_gift_question_bank', $log);
+        $this->assertStringContainsString('GIFT omitted; bytes=' . strlen($gift), $log);
+        $this->assertStringContainsString(hash('sha256', $gift), $log);
+    }
+
+    /**
      * Host metadata and app source must not leak into diagnostic logs.
      */
     public function test_app_metadata_and_html_are_omitted(): void {
