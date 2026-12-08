@@ -86,14 +86,18 @@ final class gift_import_service {
         }
 
         $ctx = context::instance_by_id($contextid, MUST_EXIST);
-        // Keep the legacy restriction for NEW categories on Moodle 5+.
-        // An existing category is valid even when its context is course-backed.
-        if ($existingcategory === null && (int)$CFG->version >= 2025041400 &&
-            $ctx->contextlevel !== CONTEXT_MODULE) {
-            throw new api_exception("gift_requires_module_context", 400,
-                "Use a module question bank contextid from list_question_banks.");
-        }
         capability_guard::check("moodle/question:add", $ctx, $identity->userid);
+        // Moodle 5+ qformat_default::setCategory() rejects non-module contexts,
+        // even when the category already exists. Preview must enforce the same rule.
+        if ((int)$CFG->version >= 2025041400 && $ctx->contextlevel !== CONTEXT_MODULE) {
+            throw new api_exception("gift_requires_module_context", 400,
+                "Use a native question bank module context.",
+                ["contextid" => (int)$ctx->id, "contextlevel" => (int)$ctx->contextlevel],
+                "Moodle 5+ requires a question bank module context for GIFT import. "
+                    . "Use list_question_banks to select a supported bank, or use create_question_bank "
+                    . "to create a shared bank with confirmation. Existing course-context categories "
+                    . "must be migrated separately; do not reuse their IDs in a different context.");
+        }
 
         // Creating the same category twice is almost always a retried import.
         if ($existingcategory === null && $DB->record_exists("question_categories", [
