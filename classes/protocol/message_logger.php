@@ -127,6 +127,10 @@ final class message_logger {
                     // Host metadata may contain opaque account, session, location and device identifiers.
                     // Retain no arbitrary extension values, including in embedded JSON.
                     $result[$childkey] = '[metadata omitted]';
+                } else if (strtolower($name) === 'gift' && is_string($child)) {
+                    // GIFT contains question text, correct answers and feedback.
+                    $result[$childkey] = '[GIFT omitted; bytes=' . strlen($child) .
+                        '; sha256=' . hash('sha256', $child) . ']';
                 } else if (preg_match('/(?:password|passwd|passphrase|secret|token|authorization|cookie|'
                     . 'code_verifier|private_key|api_key|image_base64|file_base64|audio_base64|credentials)/i', $name)) {
                     $result[$childkey] = '[REDACTED]';
