@@ -5,3 +5,14 @@
     @import "styles/consent";
 }
 
+#page-local-mcp-admin-dashboard {
+    .chart-image {
+        max-width: 100%;
+
+        canvas {
+            display: block;
+            max-width: 100%;
+            height: auto;
+        }
+    }
+}

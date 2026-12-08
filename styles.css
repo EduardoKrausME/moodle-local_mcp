@@ -1018,4 +1018,13 @@
   }
 }
 
+#page-local-mcp-admin-dashboard .chart-image {
+  max-width: 100%;
+}
+#page-local-mcp-admin-dashboard .chart-image canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
 /*# sourceMappingURL=styles.css.map */
