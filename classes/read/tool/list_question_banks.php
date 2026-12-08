@@ -57,7 +57,8 @@ final class list_question_banks extends base_tool {
      * @return string
      */
     public function get_description(): string {
-        return 'Find course and quiz/shared bank contexts. Select a context with gift_import_supported=true for GIFT imports; Moodle 5+ requires a module context.';
+        return 'Find course and quiz/shared bank contexts. Select a context with gift_import_supported=true '
+            . 'for GIFT imports; Moodle 5+ requires a module context.';
     }
 
     /**
