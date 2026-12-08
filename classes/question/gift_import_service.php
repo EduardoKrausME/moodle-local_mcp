@@ -90,13 +90,7 @@ final class gift_import_service {
         // Moodle 5+ qformat_default::setCategory() rejects non-module contexts,
         // even when the category already exists. Preview must enforce the same rule.
         if ((int)$CFG->version >= 2025041400 && $ctx->contextlevel !== CONTEXT_MODULE) {
-            throw new api_exception("gift_requires_module_context", 400,
-                "Use a native question bank module context.",
-                ["contextid" => (int)$ctx->id, "contextlevel" => (int)$ctx->contextlevel],
-                "Moodle 5+ requires a question bank module context for GIFT import. "
-                    . "Use list_question_banks to select a supported bank, or use create_question_bank "
-                    . "to create a shared bank with confirmation. Existing course-context categories "
-                    . "must be migrated separately; do not reuse their IDs in a different context.");
+            throw self::module_context_exception($ctx, $identity, $existingcategory === null);
         }
 
         // Creating the same category twice is almost always a retried import.
@@ -180,6 +174,59 @@ final class gift_import_service {
             "gift_sha256" => hash("sha256", $gift),
             "gift_bytes" => strlen($gift),
         ];
+    }
+
+
+    /**
+     * Explain which authorized bank contexts in the same course can accept a GIFT import.
+     *
+     * @param context $ctx Rejected context.
+     * @param authenticated_identity $identity Connected Moodle user.
+     * @param bool $creatingcategory Whether the request creates a category.
+     * @return api_exception
+     */
+    private static function module_context_exception(
+        context $ctx,
+        authenticated_identity $identity,
+        bool $creatingcategory
+    ): api_exception {
+        $coursectx = $ctx->get_course_context(false);
+        $contextids = [];
+        $details = ["contextid" => (int)$ctx->id, "contextlevel" => (int)$ctx->contextlevel];
+        if ($coursectx instanceof context_course) {
+            $courseid = (int)$coursectx->instanceid;
+            $details["courseid"] = $courseid;
+            $banks = bank_service::banks($courseid, $identity);
+            foreach ($banks["banks"] as $bank) {
+                if (empty($bank["gift_import_supported"]) || empty($bank["cmid"])) {
+                    continue;
+                }
+                $bankctx = context::instance_by_id((int)$bank["contextid"], IGNORE_MISSING);
+                if (!$bankctx || $bankctx->contextlevel !== CONTEXT_MODULE ||
+                    !has_capability("moodle/question:add", $bankctx, $identity->userid) ||
+                    ($creatingcategory && !has_capability("moodle/question:managecategory", $bankctx, $identity->userid))) {
+                    continue;
+                }
+                $contextids[] = (int)$bankctx->id;
+            }
+        }
+        $contextids = array_values(array_unique($contextids));
+        $details["supported_contextids"] = $contextids;
+        $message = "Moodle 5+ requires a question bank module context for GIFT import. ";
+        if (count($contextids) === 1) {
+            $details["recommended_contextid"] = $contextids[0];
+            $message .= "Use contextid " . $contextids[0] . ". ";
+        } else if ($contextids) {
+            $message .= "Choose a contextid from the available banks: " . implode(", ", $contextids) . ". ";
+        } else {
+            $message .= "No authorized module question bank context was found for this request. "
+                . "Use list_question_banks to discover a bank, or create_question_bank "
+                . "to create a shared bank with confirmation. ";
+        }
+        $message .= "Use list_question_categories for the selected contextid to find a valid parentid or categoryid. "
+            . "Existing course-context categories must be migrated separately; do not reuse their IDs in a different context.";
+        return new api_exception("gift_requires_module_context", 400,
+            "Use a native question bank module context.", $details, $message);
     }
 
     /**
