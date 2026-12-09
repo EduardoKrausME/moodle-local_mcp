@@ -96,14 +96,13 @@ final class versioned_question_bank {
      * Discover the legacy course context and the quiz/qbank module contexts.
      */
     public static function banks(int $courseid, authenticated_identity $identity): array {
-        global $CFG, $DB;
+        global $DB;
         $banks = [];
         $ctx = context_course::instance($courseid, MUST_EXIST);
         if (has_any_capability(['moodle/question:viewmine', 'moodle/question:viewall'],
             $ctx, $identity->userid)) {
             $banks[] = ['contextid' => (int)$ctx->id, 'courseid' => $courseid,
-                'cmid' => null, 'type' => 'course', 'name' => get_course($courseid)->fullname,
-                'gift_import_supported' => (int)$CFG->version < 2025041400];
+                'cmid' => null, 'type' => 'course', 'name' => get_course($courseid)->fullname];
         }
         $sql = "SELECT cm.id, cm.instance, m.name AS modname
                   FROM {course_modules} cm
@@ -119,8 +118,7 @@ final class versioned_question_bank {
             $instance = $DB->get_record($cm->modname, ['id' => $cm->instance], 'id, name');
             $banks[] = ['contextid' => (int)$context->id, 'courseid' => $courseid,
                 'cmid' => (int)$cm->id, 'type' => $cm->modname,
-                'name' => $instance ? $instance->name : $cm->modname,
-                'gift_import_supported' => true];
+                'name' => $instance ? $instance->name : $cm->modname];
         }
         return ['count' => count($banks), 'banks' => $banks];
     }

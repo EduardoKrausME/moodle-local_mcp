@@ -57,8 +57,7 @@ final class list_question_banks extends base_tool {
      * @return string
      */
     public function get_description(): string {
-        return 'Find course and quiz/shared question banks. For GIFT imports use courseid and the cmid '
-            . 'of a bank with gift_import_supported=true; Moodle 5+ requires cmid.';
+        return 'Find course and quiz/shared question banks, including legacy course contexts for inspection.';
     }
 
     /**
