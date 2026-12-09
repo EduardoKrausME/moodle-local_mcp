@@ -53,7 +53,10 @@ final class create_question_bank_test extends advanced_testcase {
         $banks = bank_service::banks((int)$course->id, $identity)["banks"];
         $ctx = context_course::instance($course->id);
         $bycontext = array_column($banks, null, "contextid");
-        $this->assertSame((int)$CFG->version < 2025041400, $bycontext[$ctx->id]["gift_import_supported"]);
+        $this->assertArrayHasKey($ctx->id, $bycontext);
+        $this->assertArrayNotHasKey("gift_import_supported", $bycontext[$ctx->id]);
+        $this->assertSame((int)$CFG->version < 2025041400,
+            isset(registry::get_tools()["import_gift_question_bank"]));
         $this->assertSame(create_question_bank::is_supported(),
             isset(registry::get_tools()["create_question_bank"]));
     }
@@ -86,7 +89,8 @@ final class create_question_bank_test extends advanced_testcase {
         $ctx = context_module::instance($result["cmid"]);
         $this->assertSame((int)$ctx->id, $result["contextid"]);
         $banks = array_column(bank_service::banks((int)$course->id, $identity)["banks"], null, "contextid");
-        $this->assertTrue($banks[$ctx->id]["gift_import_supported"]);
+        $this->assertArrayNotHasKey("gift_import_supported", $banks[$ctx->id]);
+        $this->assertArrayNotHasKey("gift_import_supported", $result);
         $parent = bank_service::create_category([
             "contextid" => (int)$ctx->id, "name" => "Import parent",
         ], $identity);

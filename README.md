@@ -814,16 +814,14 @@ arguments, safeguards and an example workflow.
 
 Question banks use Moodle's context model. In Moodle 5.0+, a course may have multiple
 banks (shared `mod_qbank` modules and quiz banks); Moodle 4.5 also uses course
-contexts. Use course and module IDs to select a destination for GIFT imports:
+contexts. Discover the available tools for the installed Moodle version:
 
-1. READ `list_question_banks({"courseid": 42})` returns bank contexts, module IDs and
-   `gift_import_supported` (context compatibility, not a permission grant).
-   On Moodle 5+, course contexts remain visible for legacy inspection, but native
-   GIFT import requires a module context. WRITE `create_question_bank({"courseid": 42,
+1. READ `list_question_banks({"courseid": 42})` returns bank contexts and module IDs.
+   On Moodle 5+, course contexts remain visible for legacy inspection. WRITE `create_question_bank({"courseid": 42,
    "name": "Course shared bank"})` creates a native shared `mod_qbank` in section 0
    after preview and confirmation, with both activity-management and qbank-add
-   capabilities checked. Use the returned `cmid` for imports, without migrating old
-   categories or creating a quiz. On older Moodle versions this tool is not exposed.
+   capabilities checked, without migrating old categories or creating a quiz.
+   On older Moodle versions this tool is not exposed.
 2. READ `list_question_categories({"courseid": 42, "cmid": 123})` lists category IDs.
 3. READ `search_questions({"categoryid": 7, "query": "geometry"})` searches
    latest versions. READ `get_question({"questionid": 99})` returns the answer data.
@@ -866,12 +864,13 @@ WRITE `import_gift_question_bank` receives UTF-8 GIFT text and imports up to
 Moodle's native GIFT parser and importer handle the content. Each batch requires
 the usual MCP preview and one-time confirmation token; preview never writes.
 
-Use `list_question_banks` with `courseid` to discover a bank with
-`gift_import_supported: true`. Pass its course-module ID (`cmid`) together
-with `courseid`; the plugin resolves and authorizes the context internally.
-On Moodle 5+, `cmid` is required; on earlier versions omit it for a course-level
-bank. For category discovery, call `list_question_categories` with the same
-course/module selector. Do not pass a context ID to the importer.
+This MCP tool is exposed only on Moodle versions earlier than 5.0. On Moodle
+5+, use the available question category and individual question tools instead.
+Use `list_question_banks` with `courseid` to discover the destination. Pass `cmid`
+for a quiz bank or omit it for a course-level bank. The plugin resolves and
+authorizes the context internally. For category discovery, call
+`list_question_categories` with the same course/module selector. Do not pass a
+context ID to the importer.
 
 - **Existing category:** pass `courseid`, `cmid` (when applicable), `categoryid`
   and `gift`. The category must belong to the resolved bank. Do not pass
@@ -879,9 +878,8 @@ course/module selector. Do not pass a context ID to the importer.
 - **New category:** pass `courseid`, `cmid` (when applicable), `name` and `gift`
   (optionally `parentid`, `info` and `idnumber`). Requires
   `moodle/question:managecategory` and `moodle/question:add`.
-  The module must be a quiz or shared question bank in the specified course.
-  Create a shared bank explicitly if needed; legacy course categories require
-  a separate native migration and are not moved automatically.
+  If supplied, the module must be a quiz in the specified course.
+  Legacy course categories are not moved automatically.
 
 Existing-category example:
 

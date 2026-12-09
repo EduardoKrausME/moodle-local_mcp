@@ -88,7 +88,6 @@ final class registry {
             hide_activity::class,
             show_activity::class,
             create_question_category::class,
-            import_gift_question_bank::class,
             create_question::class,
             update_question::class,
             create_category::class,
@@ -120,6 +119,9 @@ final class registry {
             update_section::class,
             update_user::class,
         ];
+        if (import_gift_question_bank::is_supported()) {
+            $classes[] = import_gift_question_bank::class;
+        }
         if (create_question_bank::is_supported()) {
             $classes[] = create_question_bank::class;
         }

@@ -33,6 +33,14 @@ use local_mcp\security\authenticated_identity;
  */
 final class import_gift_question_bank extends base_tool {
     /**
+     * @return bool Whether the legacy MCP GIFT import tool is exposed on this Moodle version.
+     */
+    public static function is_supported(): bool {
+        global $CFG;
+        return (int)$CFG->version < 2025041400;
+    }
+
+    /**
      * @return string MCP tool identifier.
      */
     public function get_name(): string {
@@ -68,8 +76,8 @@ final class import_gift_question_bank extends base_tool {
             "courseid" => ["type" => "integer", "minimum" => 1,
                 "description" => "ID of the course containing the destination question bank."],
             "cmid" => ["type" => "integer", "minimum" => 1,
-                "description" => "Course module ID (cmid) of a quiz or shared question bank from list_question_banks. "
-                    . "Required on Moodle 5+. Omit only for a course-level bank on earlier Moodle versions."],
+                "description" => "Course module ID (cmid) of a quiz from list_question_banks. "
+                    . "Omit for a course-level bank."],
             "categoryid" => ["type" => "integer", "minimum" => 1,
                 "description" => "Existing destination category ID. When set, omit name, parentid, info and idnumber."],
             "name" => ["type" => "string", "minLength" => 1,
