@@ -486,6 +486,14 @@ globally unique; namespace them, e.g. `learnlingo_update_homepage`, to
 avoid collisions. Existing `lib.php` callback providers and `mcptool`
 subplugins continue to work for backwards compatibility.
 
+If a tool depends on a Moodle version or an installation-wide optional API,
+implement `local_mcp\extension\supported_tool_interface` and return the
+compatibility decision from `public static function is_supported(): bool`.
+Unsupported tools are omitted from READ and WRITE discovery and invocation;
+do not expose `*_supported` response fields as a substitute for filtering
+unsupported tools. Keep argument-specific, context-specific and permission
+checks in the tool itself. Standard OAuth metadata is unaffected.
+
 The protocol continues to enforce READ/WRITE scopes, the tool's
 `get_required_capability()` in the `resolve_context()` Moodle context,
 and the one-time confirmation flow for WRITE tools. The registered

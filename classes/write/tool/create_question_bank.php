@@ -25,6 +25,7 @@
 namespace local_mcp\write\tool;
 
 use context;
+use local_mcp\extension\supported_tool_interface;
 use context_course;
 use context_module;
 use core_question\local\bank\question_bank_helper;
@@ -35,7 +36,7 @@ use local_mcp\security\capability_guard;
 /**
  * Provision a shared bank explicitly, without importing or migrating questions.
  */
-final class create_question_bank extends base_tool {
+final class create_question_bank extends base_tool implements supported_tool_interface {
     /**
      * @return bool Whether the native shared bank API is available.
      */

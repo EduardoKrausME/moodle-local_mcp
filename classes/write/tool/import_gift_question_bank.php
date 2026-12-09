@@ -25,13 +25,14 @@
 namespace local_mcp\write\tool;
 
 use context;
+use local_mcp\extension\supported_tool_interface;
 use local_mcp\question\gift_import_service;
 use local_mcp\security\authenticated_identity;
 
 /**
  * MCP WRITE: import a GIFT bank into a new or an existing question category.
  */
-final class import_gift_question_bank extends base_tool {
+final class import_gift_question_bank extends base_tool implements supported_tool_interface {
     /**
      * @return bool Whether the legacy MCP GIFT import tool is exposed on this Moodle version.
      */

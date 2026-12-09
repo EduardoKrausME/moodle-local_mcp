@@ -74,6 +74,7 @@ final class tool_provider_loader {
 
     /**
      * Instantiate built-in tools individually so an incomplete deployment cannot disable discovery.
+     * Support is filtered after extension names are resolved, preventing same-registry name takeover.
      *
      * @param array $classes Built-in tool class names, whose short names are the public tool names.
      * @param string $interface Required tool interface.
@@ -158,6 +159,23 @@ final class tool_provider_loader {
                 } catch (Throwable $failure) {
                     self::report($component, $class, 'tool_registration', $failure);
                 }
+            }
+        }
+        // Resolve name conflicts first, then hide tools unavailable on this installation.
+        foreach ($indexed as $name => $tool) {
+            if (!$tool instanceof supported_tool_interface) {
+                continue;
+            }
+            try {
+                if (!$tool::is_supported()) {
+                    unset($indexed[$name]);
+                }
+            } catch (Throwable $failure) {
+                unset($indexed[$name]);
+                $conflicts[$name] = true;
+                $class = get_class($tool);
+                $component = explode('\\', ltrim($class, '\\'))[0];
+                self::report($component, $class, 'tool_support', $failure, $name);
             }
         }
         return $indexed;
