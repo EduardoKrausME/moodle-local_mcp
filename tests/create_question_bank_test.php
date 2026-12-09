@@ -29,12 +29,12 @@ use context_course;
 use context_module;
 use local_mcp\exception\api_exception;
 use local_mcp\question\bank_service;
-use local_mcp\question\gift_import_service;
 use local_mcp\protocol\mcp_server;
 use ReflectionMethod;
 use local_mcp\security\authenticated_identity;
 use local_mcp\write\registry;
 use local_mcp\write\tool\create_question_bank;
+use local_mcp\write\tool\import_gift_question_bank;
 
 /**
  * @covers \local_mcp\write\tool\create_question_bank
@@ -45,7 +45,6 @@ final class create_question_bank_test extends advanced_testcase {
      * Older Moodle versions expose their course context but not the provisioning tool.
      */
     public function test_discovery_matches_moodle_version(): void {
-        global $CFG;
         $this->resetAfterTest();
         $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course();
@@ -55,8 +54,8 @@ final class create_question_bank_test extends advanced_testcase {
         $bycontext = array_column($banks, null, "contextid");
         $this->assertArrayHasKey($ctx->id, $bycontext);
         $this->assertArrayNotHasKey("gift_import_supported", $bycontext[$ctx->id]);
-        $this->assertSame((int)$CFG->version < 2025041400,
-            isset(registry::get_tools()["import_gift_question_bank"]));
+        $this->assertTrue(import_gift_question_bank::is_supported());
+        $this->assertArrayHasKey("import_gift_question_bank", registry::get_tools());
         $this->assertSame(create_question_bank::is_supported(),
             isset(registry::get_tools()["create_question_bank"]));
     }
@@ -96,8 +95,16 @@ final class create_question_bank_test extends advanced_testcase {
         ], $identity);
         $import = ["courseid" => (int)$course->id, "cmid" => (int)$result["cmid"], "parentid" => (int)$parent["id"],
             "name" => "Imported QA", "gift" => "::QA1::Example? {=Yes ~No}"];
-        $this->assertSame(1, gift_import_service::inspect($import, $identity)["question_count"]);
-        $imported = gift_import_service::execute($import, $identity);
+        $pendingimport = $method->invoke($server, "import_gift_question_bank", $import,
+            [], $identity, "test-access-token");
+        $this->assertSame("confirmation_pending", $pendingimport["status"]);
+        $this->assertSame(1, $pendingimport["preview"]["question_count"]);
+        $this->assertFalse($DB->record_exists("question_categories", [
+            "contextid" => $ctx->id, "name" => $import["name"],
+        ]));
+        $imported = $method->invoke($server, "import_gift_question_bank",
+            $import + ["confirmation_token" => $pendingimport["confirmation_token"]],
+            [], $identity, "test-access-token");
         $this->assertSame(1, $imported["question_count"]);
         $this->assertSame((int)$parent["id"], $imported["parentid"]);
         $this->assertEquals($ctx->id, $DB->get_field("question_categories", "contextid",
