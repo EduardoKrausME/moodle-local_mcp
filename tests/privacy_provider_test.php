@@ -49,15 +49,16 @@ final class privacy_provider_test extends provider_testcase {
         "local_mcp_access_token",
         "local_mcp_refresh_token",
         "local_mcp_confirm",
+        "local_mcp_upload",
     ];
 
     /**
-     * Metadata lists all six tables and explains outgoing MCP tool responses.
+     * Metadata lists all seven tables and explains outgoing MCP tool responses.
      */
     public function test_metadata_covers_all_user_tables_and_external_client(): void {
         global $DB;
         $metadata = provider::get_metadata(new collection("local_mcp"))->get_collection();
-        $this->assertCount(7, $metadata);
+        $this->assertCount(count(self::TABLES) + 1, $metadata);
         $byname = [];
         foreach ($metadata as $item) {
             $byname[$item->get_name()] = $item;
@@ -116,7 +117,7 @@ final class privacy_provider_test extends provider_testcase {
         $data = writer::with_context($context)->get_data([]);
         $this->assertNotEmpty($data);
         foreach (["connections", "audit", "authorization_codes", "access_tokens",
-            "refresh_tokens", "confirmations"] as $group) {
+            "refresh_tokens", "confirmations", "uploads"] as $group) {
             $this->assertCount(1, $data->{$group});
             $this->assertEquals($user->id, $data->{$group}[0]->userid);
         }
@@ -124,6 +125,7 @@ final class privacy_provider_test extends provider_testcase {
         $this->assertFalse(property_exists($data->access_tokens[0], "tokenhash"));
         $this->assertFalse(property_exists($data->authorization_codes[0], "codehash"));
         $this->assertFalse(property_exists($data->confirmations[0], "accesshash"));
+        $this->assertFalse(property_exists($data->uploads[0], "binding"));
     }
 
     /**
@@ -180,7 +182,7 @@ final class privacy_provider_test extends provider_testcase {
     }
 
     /**
-     * Populate all six personal-data tables with minimally valid records.
+     * Populate all seven personal-data tables with minimally valid records.
      *
      * @param int $userid Moodle user ID.
      * @return void
@@ -224,6 +226,14 @@ final class privacy_provider_test extends provider_testcase {
             "userid" => $userid, "clientid" => $clientid, "connectionid" => $connectionid,
             "scopes" => "mcp:read", "family" => "family-{$userid}",
             "issuedat" => $now, "expiresat" => $now + 3600,
+        ]);
+        $DB->insert_record("local_mcp_upload", (object)[
+            "publicid" => substr(hash("sha256", "upload-{$userid}"), 0, 48),
+            "userid" => $userid, "binding" => hash("sha256", "binding-{$userid}"),
+            "courseid" => SITEID, "purpose" => "mod_superflipbook:create_activity",
+            "filename" => "privacy.pdf", "filesize" => 5, "sha256" => hash("sha256", "%PDF-"),
+            "chunkbytes" => 65536, "state" => "uploading", "timecreated" => $now,
+            "expiresat" => $now + 300,
         ]);
         $DB->insert_record("local_mcp_confirm", (object)[
             "prefix" => "confirm-{$userid}", "tokenhash" => hash("sha256", "confirm-{$userid}"),
