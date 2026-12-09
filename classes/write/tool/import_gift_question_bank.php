@@ -34,11 +34,12 @@ use local_mcp\security\authenticated_identity;
  */
 final class import_gift_question_bank extends base_tool implements supported_tool_interface {
     /**
-     * @return bool Whether the legacy MCP GIFT import tool is exposed on this Moodle version.
+     * @return bool Whether the native GIFT importer is available on this installation.
      */
     public static function is_supported(): bool {
         global $CFG;
-        return (int)$CFG->version < 2025041400;
+        return is_readable($CFG->dirroot . "/question/format.php") &&
+            is_readable($CFG->dirroot . "/question/format/gift/format.php");
     }
 
     /**
@@ -73,12 +74,17 @@ final class import_gift_question_bank extends base_tool implements supported_too
      * @return array Strict MCP JSON Schema.
      */
     public function get_input_schema(): array {
+        global $CFG;
+        $required = ["courseid", "gift"];
+        if ((int)$CFG->version >= 2025041400) {
+            $required[] = "cmid";
+        }
         return $this->object_schema([
             "courseid" => ["type" => "integer", "minimum" => 1,
                 "description" => "ID of the course containing the destination question bank."],
             "cmid" => ["type" => "integer", "minimum" => 1,
-                "description" => "Course module ID (cmid) of a quiz from list_question_banks. "
-                    . "Omit for a course-level bank."],
+                "description" => "Course module ID (cmid) of a quiz or shared question bank from list_question_banks. "
+                    . "Required on Moodle 5.0 and later; omit only for a legacy course-level bank."],
             "categoryid" => ["type" => "integer", "minimum" => 1,
                 "description" => "Existing destination category ID. When set, omit name, parentid, info and idnumber."],
             "name" => ["type" => "string", "minLength" => 1,
@@ -90,7 +96,7 @@ final class import_gift_question_bank extends base_tool implements supported_too
             "gift" => ["type" => "string", "minLength" => 1, "maxLength" => 2097152,
                 "description" => "Entire UTF-8 GIFT file as plain text, up to 2 MiB and 500 questions. "
                     . "Use blank lines between questions. Embedded category directives are not supported."],
-        ], ["courseid", "gift"]);
+        ], $required);
     }
 
     /**
