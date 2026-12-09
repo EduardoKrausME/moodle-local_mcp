@@ -259,6 +259,33 @@ final class quiz_validate_test extends advanced_testcase {
                 $this->assertSame("invalid_params", $exception->machinecode);
             }
         }
+
+        $duplicate = [
+            "profile" => "custom",
+            "profile_version" => "1.0.0",
+            "rules" => [
+                "required" => [[
+                    "id" => "same_rule",
+                    "fact" => "quiz.question_count",
+                    "operator" => "greater_than",
+                    "value" => 0,
+                    "reason" => "First rule.",
+                ]],
+                "recommendations" => [[
+                    "id" => "same_rule",
+                    "fact" => "quiz.timelimit",
+                    "operator" => "greater_than",
+                    "value" => 0,
+                    "reason" => "Second rule.",
+                ]],
+            ],
+        ];
+        try {
+            quiz_validation_profiles::resolve($duplicate);
+            $this->fail("Duplicate rule IDs must be rejected.");
+        } catch (api_exception $exception) {
+            $this->assertSame("invalid_params", $exception->machinecode);
+        }
     }
 
     /**
