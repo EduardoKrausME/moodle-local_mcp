@@ -421,3 +421,4 @@ $string['apiwarning_completion_sections_differ'] = 'The activities are in differ
 $string['apiwarning_completion_source_restricted'] = 'The original activity or section has access conditions.';
 $string['apiwarning_completion_target_restricted'] = 'The destination activity or section has access conditions. Check that students can satisfy them.';
 $string['apiwarning_completion_availability_differs'] = 'The source and destination access conditions differ. Review their effect before confirming.';
+$string['privacy:metadata:local_mcp_upload'] = 'Temporary MCP upload files and publication receipts.';

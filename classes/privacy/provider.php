@@ -47,6 +47,7 @@ final class provider implements
      * Tables are ordered so credentials are removed before their connections.
      */
     private const USER_TABLES = [
+        "local_mcp_upload",
         "local_mcp_confirm",
         "local_mcp_access_token",
         "local_mcp_refresh_token",
@@ -63,6 +64,7 @@ final class provider implements
      */
     public static function get_metadata(collection $collection): collection {
         $fields = [
+            "local_mcp_upload" => ['id', 'publicid', 'userid', 'binding', 'courseid', 'purpose', 'cmid', 'filename', 'filesize', 'sha256', 'chunkbytes', 'state', 'timecreated', 'expiresat', 'result'],
             "local_mcp_connection" => [
                 "id", "userid", "clientid", "scopes", "enabled", "timecreated",
                 "lastused", "lastip", "revokedat",
@@ -94,6 +96,7 @@ final class provider implements
             ],
         ];
         $metadatakeys = [
+            "local_mcp_upload" => "privacy:metadata:local_mcp_upload",
             "local_mcp_connection" => "privacy:metadata:local_mcp_connections",
             "local_mcp_audit" => "privacy:metadata:local_mcp_audit",
             "local_mcp_auth_code" => "privacy:metadata:local_mcp_auth_code",
@@ -168,6 +171,7 @@ final class provider implements
         }
         $userid = (int)$contextlist->get_user()->id;
         $exports = [
+            "uploads" => "local_mcp_upload",
             "connections" => "local_mcp_connection",
             "audit" => "local_mcp_audit",
             "authorization_codes" => "local_mcp_auth_code",
@@ -181,11 +185,16 @@ final class provider implements
             foreach ($records as $record) {
                 // Credential digests, prefixes, PKCE challenges and argument hashes are not safe exports.
                 unset($record->prefix, $record->tokenhash, $record->codehash,
-                    $record->codechallenge, $record->accesshash, $record->argshash);
+                    $record->codechallenge, $record->accesshash, $record->argshash, $record->binding);
             }
             $data->{$name} = $records;
         }
         writer::with_context($context)->export_data([], $data);
+        foreach ($DB->get_records('local_mcp_upload', ['userid' => $userid]) as $upload) {
+            foreach (['uploadchunks', 'uploadsealed'] as $area) {
+                writer::with_context($context)->export_area_files(['uploads', $upload->publicid], 'local_mcp', $area, $upload->id);
+            }
+        }
     }
 
     /**
@@ -200,6 +209,7 @@ final class provider implements
         if ($context->contextlevel !== CONTEXT_SYSTEM) {
             return;
         }
+        \local_mcp\upload\manager::erase();
         $transaction = $DB->start_delegated_transaction();
         foreach (self::USER_TABLES as $table) {
             $DB->delete_records($table);
@@ -258,6 +268,9 @@ final class provider implements
 
         if (!$userids) {
             return;
+        }
+        foreach ($userids as $userid) {
+            \local_mcp\upload\manager::erase((int)$userid);
         }
         [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, "mcpuserid");
         $transaction = $DB->start_delegated_transaction();

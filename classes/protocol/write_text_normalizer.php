@@ -41,7 +41,7 @@ final class write_text_normalizer {
             // Credentials and explicitly named source-code fields are opaque.
             // Never change HTML, CSS or JavaScript literals during typography cleanup.
             if (preg_match('/(?:password|passwd|passphrase|secret|token)$/i', $key) ||
-                    in_array(strtolower($key), ['html', 'css', 'javascript', 'js', 'sourcecode', 'source_code'], true)) {
+                    in_array(strtolower($key), ['html', 'css', 'javascript', 'js', 'sourcecode', 'source_code', 'file_base64', 'chunk_base64'], true)) {
                 return $value;
             }
             return str_replace("\u{2014}", '-', $value);

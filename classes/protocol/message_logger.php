@@ -132,7 +132,7 @@ final class message_logger {
                     $result[$childkey] = '[GIFT omitted; bytes=' . strlen($child) .
                         '; sha256=' . hash('sha256', $child) . ']';
                 } else if (preg_match('/(?:password|passwd|passphrase|secret|token|authorization|cookie|'
-                    . 'code_verifier|private_key|api_key|image_base64|file_base64|audio_base64|credentials)/i', $name)) {
+                    . 'code_verifier|private_key|api_key|image_base64|file_base64|audio_base64|chunk_base64|credentials)/i', $name)) {
                     $result[$childkey] = '[REDACTED]';
                 } else {
                     $result[$childkey] = self::redact($child, $name, $depth + 1);

@@ -421,3 +421,4 @@ $string['apiwarning_completion_sections_differ'] = 'As atividades estão em seç
 $string['apiwarning_completion_source_restricted'] = 'A atividade ou seção original possui condições de acesso.';
 $string['apiwarning_completion_target_restricted'] = 'A atividade ou seção de destino possui condições de acesso. Verifique se os estudantes conseguem atendê-las.';
 $string['apiwarning_completion_availability_differs'] = 'As condições de acesso da origem e do destino são diferentes. Revise seu efeito antes de confirmar.';
+$string['privacy:metadata:local_mcp_upload'] = 'Arquivos temporários de upload MCP e recibos de publicação.';

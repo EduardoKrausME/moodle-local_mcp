@@ -26,6 +26,15 @@ defined('MOODLE_INTERNAL') || die;
 
 $tasks = [
     [
+        'classname' => '\\local_mcp\\task\\upload_cleanup',
+        'blocking' => 0,
+        'minute' => '*/15',
+        'hour' => '*',
+        'day' => '*',
+        'month' => '*',
+        'dayofweek' => '*',
+    ],
+    [
         'classname' => '\\local_mcp\\task\\cleanup',
         'blocking' => 0,
         'minute' => '17',
