@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Read-only quiz audit snapshot shared by audit and validation tools.
+ * Read-only quiz audit snapshot used by pedagogical validation.
  *
  * @package   mcptool_quiz
  * @copyright 2026 Eduardo Kraus {@link https://eduardokraus.com}
@@ -42,7 +42,7 @@ final class quiz_audit_service {
     public static function snapshot(int $cmid, authenticated_identity $identity): array {
         global $CFG, $DB;
 
-        [$quiz, $cm, $context, $course] = quiz_service::target(
+        [$quiz, $cm, , $course] = quiz_service::target(
             $cmid, $identity, "mod/quiz:manage");
 
         require_once($CFG->dirroot . "/mod/quiz/locallib.php");

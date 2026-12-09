@@ -223,6 +223,49 @@ final class quiz_validate_test extends advanced_testcase {
     }
 
     /**
+     * Rule value lists are bounded and cannot contain nested objects or arrays.
+     *
+     * @return void
+     */
+    public function test_custom_rule_values_are_bounded_scalars(): void {
+        $invalidvalues = [
+            [
+                "id" => "nested_value",
+                "fact" => "quiz.grade",
+                "operator" => "equals",
+                "value" => ["unexpected"],
+                "reason" => "Equality values must be scalar.",
+            ],
+            [
+                "id" => "empty_list",
+                "fact" => "quiz.attempts",
+                "operator" => "in",
+                "value" => [],
+                "reason" => "Membership lists cannot be empty.",
+            ],
+            [
+                "id" => "oversized_list",
+                "fact" => "quiz.attempts",
+                "operator" => "in",
+                "value" => array_fill(0, 101, 1),
+                "reason" => "Membership lists are bounded.",
+            ],
+        ];
+        foreach ($invalidvalues as $rule) {
+            try {
+                quiz_validation_profiles::resolve([
+                    "profile" => "custom",
+                    "profile_version" => "1.0.0",
+                    "rules" => ["required" => [$rule]],
+                ]);
+                $this->fail("Invalid comparison values should be rejected.");
+            } catch (api_exception $exception) {
+                $this->assertSame("invalid_params", $exception->machinecode);
+            }
+        }
+    }
+
+    /**
      * An unsupported built-in profile version must not silently use a newer definition.
      *
      * @return void

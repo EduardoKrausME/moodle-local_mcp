@@ -314,9 +314,21 @@ final class quiz_validation_profiles {
                 (!is_int($value) && !is_float($value) || is_bool($value))) {
             throw new api_exception("invalid_params", 400, "Numeric comparison operators require a numeric value.");
         }
-        if (in_array($operator, ["in", "not_in"], true) &&
-                (!is_array($value) || array_values($value) !== $value)) {
-            throw new api_exception("invalid_params", 400, "The in and not_in operators require a JSON array.");
+        if (in_array($operator, ["in", "not_in"], true)) {
+            if (!is_array($value) || array_values($value) !== $value ||
+                    !$value || count($value) > 100) {
+                throw new api_exception("invalid_params", 400,
+                    "The in and not_in operators require a non-empty JSON array of up to 100 values.");
+            }
+            foreach ($value as $candidate) {
+                if (!is_scalar($candidate) && $candidate !== null) {
+                    throw new api_exception("invalid_params", 400,
+                        "The in and not_in operators accept only scalar values.");
+                }
+            }
+        } else if (!is_scalar($value) && $value !== null) {
+            throw new api_exception("invalid_params", 400,
+                "Equality rules accept only scalar or null comparison values.");
         }
         $reason = trim((string)($rule["reason"] ?? ""));
         if ($reason === "" || strlen($reason) > 500) {
