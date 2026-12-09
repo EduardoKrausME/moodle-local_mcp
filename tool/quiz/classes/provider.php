@@ -33,6 +33,7 @@ use mcptool_quiz\read\get_question_slots;
 use mcptool_quiz\read\get_question_statistics;
 use mcptool_quiz\read\get_question_usage;
 use mcptool_quiz\read\get_question_versions;
+use mcptool_quiz\read\quiz_validate;
 use mcptool_quiz\write\add_question;
 use mcptool_quiz\write\create_activity;
 use mcptool_quiz\write\regrade_attempt;
@@ -52,6 +53,7 @@ final class provider implements read_provider_interface, write_provider_interfac
     public function get_read_tools(): array {
         return [
             new get_question_slots(),
+            new quiz_validate(),
             new get_attempt_responses(),
             new get_attempt_statistics(),
             new get_question_statistics(),

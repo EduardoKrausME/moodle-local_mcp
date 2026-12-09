@@ -17,7 +17,50 @@
 </ul>
 <p>The quiz layout tools use Moodle's native <code>mod_quiz\structure</code>. They do not permit structural changes after real student attempts. Both require the <code>expected_layout_sha256</code> value obtained from <code>quiz_get_question_slots</code>, and reject stale layout signatures. The regrade operation requires <code>mod/quiz:regrade</code>, a finished non-preview attempt, authorization for the student's separate group, and matching <code>expected_timemodified</code> and <code>expected_sumgrades</code>. Teachers should read a fresh <code>quiz_get_attempt_responses</code> record (including <code>timemodified</code> and <code>sumgrades</code>) before requesting regrading. Each operation is individually confirmed; there is no bulk or automatic regrading. Version compatibility is checked by Moodle's overview report regrade engine. The final mark is recomputed by Moodle's native quiz grade calculator, not written directly into the gradebook.</p>
 <p>Read tools never return answer keys. Attempt response inspection additionally requires <code>mod/quiz:grade</code>; reports respect activity group visibility and active enrolment. Response values are bounded and marked untrusted. Statistical reports use the first 500 finished attempts, exclude previews, suppress results with fewer than five eligible attempts, and explicitly label their sampled descriptive indicators. These are <strong>not</strong> a substitute for Moodle's official, cached quiz statistics report (e.g. corrected discrimination index).</p>
-<p>Question versions and usage queries require quiz management rights. Cross-course usage and inaccessible activities are excluded.</p><nav class="doc-prevnext" aria-label="Previous and next guides"><a href="mcptool-feedback-lesson.html">← Feedback and Lesson tools</a><a href="oauth-webserver.html">OAuth web-server setup →</a></nav></article><aside class="detail-aside doc-aside"><h3>On this page</h3><nav class="doc-toc"><a href="#conteudo">Overview</a></nav><h3>All guides</h3><nav class="doc-side-links"><a href="assignment-feedback-tools.html">Assignment feedback</a>
+<p>Question versions and usage queries require quiz management rights. Cross-course usage and inaccessible activities are excluded.</p><h3 id="pedagogical-validation">Pedagogical validation with quiz_validate</h3>
+<p><code>quiz_validate</code> evaluates a quiz using the read-only snapshot produced by the shared <code>quiz_audit_service</code>. It requires <code>mod/quiz:manage</code> and does not change settings, create attempts, release activities, or read question bodies, answer keys, or individual student responses.</p>
+<h4>Versioned profiles</h4>
+<ul>
+<li><code>formative</code>, <code>summative</code>, and <code>certification</code>: versioned reference profiles, currently at <code>1.0.0</code>.</li>
+<li><code>custom</code>: caller-supplied rules with their own semantic <code>profile_version</code>.</li>
+</ul>
+<p>Built-in profiles require only the presence of questions as a minimum structural condition. Attempt limits, time limits, grades, feedback, answer disclosure, and proctoring are recommendations, not universal policies. Institutions can add or replace rules to match their own pedagogical design and regulations.</p>
+<h4>Custom declarative rules</h4>
+<p>Rules use an allowlist of facts and operators; PHP, SQL, and arbitrary expressions are not accepted. Use <code>rules.mode=extend</code> to add rules to a profile or <code>replace</code> to replace both groups.</p>
+<pre><code>{
+  "cmid": 1457,
+  "profile": "custom",
+  "profile_version": "1.0.0",
+  "rules": {
+    "mode": "replace",
+    "required": [{
+      "id": "questions_present",
+      "fact": "quiz.question_count",
+      "operator": "greater_than",
+      "value": 0,
+      "reason": "The local regulation requires questions."
+    }],
+    "recommendations": [{
+      "id": "attempt_limit",
+      "fact": "quiz.attempts",
+      "operator": "greater_than",
+      "value": 0,
+      "reason": "Review the attempt policy.",
+      "recommendation": "Confirm whether unlimited attempts are appropriate."
+    }]
+  }
+}</code></pre>
+<p>Available facts include question count, total question marks, maximum grade, attempts, time limit, dates, pagination, behaviour, navigation, shuffling, existence of attempts or overrides, password or network restrictions, and review options. Operators: <code>equals</code>, <code>not_equals</code>, <code>greater_than</code>, <code>greater_than_or_equal</code>, <code>less_than</code>, <code>less_than_or_equal</code>, <code>in</code>, and <code>not_in</code>.</p>
+<h4>Result interpretation</h4>
+<ul>
+<li><code>pass</code>: the evidence satisfies the rule.</li>
+<li><code>warning</code>: a recommendation was not met; this is not a blocker.</li>
+<li><code>fail</code>: a condition explicitly declared as required was not met.</li>
+<li><code>not_checked</code>: the fact is unavailable or cannot be interpreted on the installed Moodle version.</li>
+</ul>
+<p>The report includes the profile version, status counts, justification, recommendation, observed and expected values, evidence source, and a SHA-256 snapshot signature. The signature identifies the inspected state; it does not authorize or perform a write.</p>
+<nav class="doc-prevnext" aria-label="Previous and next guides"><a href="mcptool-feedback-lesson.html">← Feedback and Lesson tools</a><a href="oauth-webserver.html">OAuth web-server setup →</a></nav></article><aside class="detail-aside doc-aside"><h3>On this page</h3><nav class="doc-toc"><a href="#conteudo">Overview</a>
+<a href="#pedagogical-validation">Pedagogical validation</a></nav><h3>All guides</h3><nav class="doc-side-links"><a href="assignment-feedback-tools.html">Assignment feedback</a>
 <a href="course-groups-restrictions-completion.html">Groups, access restrictions and completion</a>
 <a href="course-module-maintenance.html">Assignment creation and safe module deletion</a>
 <a href="gradebook-completion-mcp.html">Gradebook and completion</a>
