@@ -27,6 +27,10 @@ namespace local_mcp;
 use advanced_testcase;
 use local_mcp\exception\api_exception;
 use local_mcp\extension\read_provider_interface;
+use local_mcp\extension\write_provider_interface;
+use local_mcp\write\tool\create_question_bank;
+use local_mcp\write\tool\import_gift_question_bank;
+use local_mcp\write\tool_interface as write_tool_interface;
 use local_mcp\extension\tool_provider_loader;
 use local_mcp\protocol\mcp_server;
 use local_mcp\read\tool_interface;
@@ -110,6 +114,43 @@ final class tool_provider_loader_test extends advanced_testcase {
         $this->assertSame(['duplicate' => true], $conflicts);
         $this->assertSame(['core' => $valid], tool_provider_loader::merge(
             $result, ['valid' => $duplicate, 'duplicate' => $duplicate], $conflicts));
+    }
+
+    /**
+     * Built-ins and extension tools use the same installation-level support contract.
+     */
+    public function test_unsupported_tools_are_hidden_from_registration(): void {
+        $classes = [import_gift_question_bank::class, create_question_bank::class];
+        $expected = [];
+        $instances = [];
+        foreach ($classes as $class) {
+            $tool = new $class();
+            $instances[] = $tool;
+            if ($class::is_supported()) {
+                $expected[] = $tool->get_name();
+            }
+        }
+        $conflicts = [];
+        $builtins = tool_provider_loader::collect_builtins($classes, write_tool_interface::class, $conflicts);
+        $filtered = tool_provider_loader::collect($builtins, [], 'get_write_tools', write_tool_interface::class, $conflicts);
+        $this->assertSame($expected, array_keys($filtered));
+        $this->assertEmpty($conflicts);
+
+        $provider = $this->createMock(write_provider_interface::class);
+        $ordinary = $this->createMock(write_tool_interface::class);
+        $ordinary->method('get_name')->willReturn('ordinary');
+        $provider->method('get_write_tools')->willReturn(array_merge($instances, [$ordinary]));
+        $filtered = tool_provider_loader::collect([], [$provider], 'get_write_tools', write_tool_interface::class, $conflicts);
+        $this->assertSame(array_merge($expected, ['ordinary']), array_keys($filtered));
+        $this->assertEmpty($conflicts);
+
+        $server = new mcp_server('write');
+        $registry = new ReflectionMethod(mcp_server::class, 'get_tools');
+        $registry->setAccessible(true);
+        $tools = $registry->invoke($server);
+        foreach ($instances as $tool) {
+            $this->assertSame($tool::is_supported(), isset($tools[$tool->get_name()]));
+        }
     }
 
     /**
