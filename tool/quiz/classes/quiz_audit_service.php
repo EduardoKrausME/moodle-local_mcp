@@ -85,7 +85,13 @@ final class quiz_audit_service {
         ];
 
         ksort($facts);
-        $encoded = json_encode($facts, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $hashpayload = [
+            "cmid" => (int)$cm->id,
+            "quizid" => (int)$quiz->id,
+            "courseid" => (int)$course->id,
+            "facts" => $facts,
+        ];
+        $encoded = json_encode($hashpayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         return [
             "cmid" => (int)$cm->id,
