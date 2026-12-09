@@ -153,9 +153,6 @@ final class gift_question_bank_test extends advanced_testcase {
      * One GIFT payload is approved once, then imported as a single batch.
      */
     public function test_mcp_requires_confirmation_for_entire_batch(): void {
-        if (!import_gift_question_bank::is_supported()) {
-            $this->markTestSkipped("The MCP GIFT import tool is not exposed on Moodle 5+.");
-        }
         global $DB;
 
         [$ctx, $identity] = $this->setup_import();
@@ -187,7 +184,12 @@ final class gift_question_bank_test extends advanced_testcase {
         $this->assertSame("moodle/question:add", $tool->get_required_capability());
         $this->assertTrue($tool->supports_dry_run());
         $this->assertTrue($tool->requires_confirmation());
-        $this->assertContains("gift", $tool->get_input_schema()["required"]);
+        global $CFG;
+        $schema = $tool->get_input_schema();
+        $this->assertContains("gift", $schema["required"]);
+        $this->assertContains("courseid", $schema["required"]);
+        $this->assertSame((int)$CFG->version >= 2025041400, in_array("cmid", $schema["required"], true));
+        $this->assertArrayNotHasKey("contextid", $schema["properties"]);
         $this->expectException(api_exception::class);
         $tool->preview($this->target($ctx) + ["name" => "Empty",
             "gift" => ""], $identity);
@@ -196,9 +198,6 @@ final class gift_question_bank_test extends advanced_testcase {
      * Legacy context IDs must not be accepted by the public MCP importer.
      */
     public function test_mcp_rejects_contextid_argument(): void {
-        if (!import_gift_question_bank::is_supported()) {
-            $this->markTestSkipped("The MCP GIFT import tool is not exposed on Moodle 5+.");
-        }
         global $DB;
         [$ctx, $identity] = $this->setup_import();
         $args = $this->target($ctx) + ["contextid" => (int)$ctx->id,
@@ -317,9 +316,6 @@ final class gift_question_bank_test extends advanced_testcase {
      * The existing-category path must also pass through MCP confirmation.
      */
     public function test_mcp_confirms_existing_category_import_as_one_batch(): void {
-        if (!import_gift_question_bank::is_supported()) {
-            $this->markTestSkipped("The MCP GIFT import tool is not exposed on Moodle 5+.");
-        }
         global $DB;
 
         [$ctx, $identity] = $this->setup_import();
