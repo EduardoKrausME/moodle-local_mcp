@@ -122,6 +122,45 @@ final class quiz_validate_test extends advanced_testcase {
     }
 
     /**
+     * Built-in profiles can be extended or replaced without imposing extra defaults.
+     *
+     * @return void
+     */
+    public function test_builtin_profile_rules_can_be_extended_or_replaced(): void {
+        $extended = quiz_validation_profiles::resolve([
+            "profile" => "formative",
+            "rules" => [
+                "mode" => "extend",
+                "recommendations" => [[
+                    "id" => "custom_time_limit",
+                    "fact" => "quiz.timelimit",
+                    "operator" => "greater_than",
+                    "value" => 0,
+                    "reason" => "Review the local time-limit policy.",
+                ]],
+            ],
+        ]);
+        $this->assertCount(1, $extended["required"]);
+        $this->assertCount(3, $extended["recommendations"]);
+
+        $replaced = quiz_validation_profiles::resolve([
+            "profile" => "formative",
+            "rules" => [
+                "mode" => "replace",
+                "recommendations" => [[
+                    "id" => "custom_time_limit",
+                    "fact" => "quiz.timelimit",
+                    "operator" => "greater_than",
+                    "value" => 0,
+                    "reason" => "Review the local time-limit policy.",
+                ]],
+            ],
+        ]);
+        $this->assertCount(0, $replaced["required"]);
+        $this->assertCount(1, $replaced["recommendations"]);
+    }
+
+    /**
      * Rule evaluation returns pass, warning, fail and not_checked with evidence.
      *
      * @return void
@@ -292,7 +331,10 @@ final class quiz_validate_test extends advanced_testcase {
         $identity = new authenticated_identity($USER->id, "test", ["mcp:read"]);
 
         $beforequiz = $DB->get_record("quiz", ["id" => $module->id], "*", MUST_EXIST);
+        $beforecm = $DB->get_record("course_modules", ["id" => $module->cmid],
+            "id,visible,visibleoncoursepage,availability", MUST_EXIST);
         $beforeattempts = $DB->count_records("quiz_attempts", ["quiz" => $module->id]);
+        $beforeoverrides = $DB->count_records("quiz_overrides", ["quiz" => $module->id]);
         $tool = new \mcptool_quiz\read\quiz_validate();
         $report = $tool->execute([
             "cmid" => $module->cmid,
@@ -300,10 +342,15 @@ final class quiz_validate_test extends advanced_testcase {
         ], $identity);
 
         $afterquiz = $DB->get_record("quiz", ["id" => $module->id], "*", MUST_EXIST);
+        $aftercm = $DB->get_record("course_modules", ["id" => $module->cmid],
+            "id,visible,visibleoncoursepage,availability", MUST_EXIST);
         $afterattempts = $DB->count_records("quiz_attempts", ["quiz" => $module->id]);
+        $afteroverrides = $DB->count_records("quiz_overrides", ["quiz" => $module->id]);
 
         $this->assertEquals($beforequiz, $afterquiz);
+        $this->assertEquals($beforecm, $aftercm);
         $this->assertSame($beforeattempts, $afterattempts);
+        $this->assertSame($beforeoverrides, $afteroverrides);
         $this->assertSame("fail", $report["status"]);
         $this->assertSame(0, $report["snapshot"]["question_count"]);
         $this->assertTrue($report["read_only"]);
