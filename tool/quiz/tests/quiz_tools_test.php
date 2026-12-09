@@ -45,7 +45,7 @@ final class quiz_tools_test extends advanced_testcase {
         $p = new provider();
         $read = $p->get_read_tools();
         $write = $p->get_write_tools();
-        $this->assertCount(7, $read);
+        $this->assertCount(8, $read);
         $this->assertCount(6, $write);
         $names = [];
         foreach (array_merge($read, $write) as $tool) {
@@ -54,6 +54,7 @@ final class quiz_tools_test extends advanced_testcase {
         }
         $this->assertSameSize(array_unique($names), $names);
         $this->assertContains('quiz_get_proctoring_status', $names);
+        $this->assertContains('quiz_validate', $names);
         foreach ($write as $tool) {
             $this->assertTrue($tool->requires_confirmation());
         }

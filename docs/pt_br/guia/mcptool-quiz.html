@@ -23,10 +23,53 @@
 <h3 id="restricoes-de-privacidade-e-estatisticas">Restrições de privacidade e estatísticas</h3>
 <p>Ferramentas READ não retornam os gabaritos. A inspeção de respostas exige adicionalmente <code>mod/quiz:grade</code>, e os relatórios respeitam grupos e matrículas ativas. Valores de respostas são limitados e identificados como dados não confiáveis.</p>
 <p>Relatórios estatísticos usam as primeiras 500 tentativas concluídas, excluem prévias e suprimem resultados quando existem menos de cinco tentativas elegíveis. Seus indicadores são descritivos e explicitamente apresentados como amostrais, portanto <strong>não substituem</strong> o relatório oficial de estatísticas do Moodle, que utiliza dados em cache e métricas próprias como o índice de discriminação corrigido.</p>
-<p>Consultas de versões e utilização de questões exigem permissão de gerenciamento do questionário. Utilizações entre cursos e atividades sem autorização de acesso são excluídas.</p><nav class="doc-prevnext" aria-label="Guia anterior e seguinte"><a href="mcptool-feedback-lesson.html">← Questionários de feedback e lições</a><a href="oauth-webserver.html">OAuth e configuração do servidor web →</a></nav></article><aside class="detail-aside doc-aside"><h3>Nesta página</h3><nav class="doc-toc"><a href="#operacoes-read">Operações READ</a>
+<p>Consultas de versões e utilização de questões exigem permissão de gerenciamento do questionário. Utilizações entre cursos e atividades sem autorização de acesso são excluídas.</p><h3 id="validacao-pedagogica">Validação pedagógica com quiz_validate</h3>
+<p><code>quiz_validate</code> avalia o questionário por meio do snapshot somente para leitura do serviço compartilhado <code>quiz_audit_service</code>. Exige <code>mod/quiz:manage</code> e não altera configurações, não cria tentativas, não libera atividades e não lê enunciados, gabaritos ou respostas individuais.</p>
+<h4>Perfis versionados</h4>
+<ul>
+<li><code>formative</code>, <code>summative</code> e <code>certification</code>: perfis de referência versionados, atualmente na versão <code>1.0.0</code>.</li>
+<li><code>custom</code>: regras fornecidas pelo solicitante, com versão semântica própria em <code>profile_version</code>.</li>
+</ul>
+<p>Os perfis prontos exigem apenas a presença de questões como condição estrutural mínima. Limite de tentativas, duração, nota, feedback, divulgação de respostas e proctoring são recomendações, não políticas universais. A instituição pode acrescentar ou substituir regras, de acordo com seu projeto pedagógico e regulamento.</p>
+<h4>Regras declarativas personalizadas</h4>
+<p>As regras usam uma lista fechada de fatos e operadores, sem expressões PHP, SQL ou caminhos arbitrários. Use <code>rules.mode=extend</code> para acrescentar regras ao perfil ou <code>replace</code> para substituir os dois grupos.</p>
+<pre><code>{
+  "cmid": 1457,
+  "profile": "custom",
+  "profile_version": "1.0.0",
+  "rules": {
+    "mode": "replace",
+    "required": [{
+      "id": "questions_present",
+      "fact": "quiz.question_count",
+      "operator": "greater_than",
+      "value": 0,
+      "reason": "O regulamento local exige questões."
+    }],
+    "recommendations": [{
+      "id": "attempt_limit",
+      "fact": "quiz.attempts",
+      "operator": "greater_than",
+      "value": 0,
+      "reason": "Avalie a política de tentativas.",
+      "recommendation": "Confirme se tentativas ilimitadas são adequadas."
+    }]
+  }
+}</code></pre>
+<p>Fatos disponíveis incluem quantidade de questões, soma das pontuações, nota máxima, tentativas, duração, datas, paginação, comportamento, navegação, embaralhamento, existência de tentativas ou overrides, restrições por senha ou rede e opções de revisão. Operadores: <code>equals</code>, <code>not_equals</code>, <code>greater_than</code>, <code>greater_than_or_equal</code>, <code>less_than</code>, <code>less_than_or_equal</code>, <code>in</code> e <code>not_in</code>.</p>
+<h4>Interpretação dos resultados</h4>
+<ul>
+<li><code>pass</code>: a evidência atende à regra.</li>
+<li><code>warning</code>: uma recomendação não foi atendida; não representa bloqueio.</li>
+<li><code>fail</code>: uma condição declarada como obrigatória não foi atendida.</li>
+<li><code>not_checked</code>: o fato não está disponível ou não pode ser interpretado na versão instalada.</li>
+</ul>
+<p>O relatório inclui a versão do perfil, resumo por estado, justificativa, recomendação, valor observado, valor esperado, origem da evidência e assinatura SHA-256 do snapshot. A assinatura identifica o estado lido, mas não autoriza nem executa qualquer escrita.</p>
+<nav class="doc-prevnext" aria-label="Guia anterior e seguinte"><a href="mcptool-feedback-lesson.html">← Questionários de feedback e lições</a><a href="oauth-webserver.html">OAuth e configuração do servidor web →</a></nav></article><aside class="detail-aside doc-aside"><h3>Nesta página</h3><nav class="doc-toc"><a href="#operacoes-read">Operações READ</a>
 <a href="#operacoes-write">Operações WRITE</a>
 <a href="#estrutura-e-reavaliacao">Estrutura e reavaliação</a>
-<a href="#restricoes-de-privacidade-e-estatisticas">Restrições de privacidade e estatísticas</a></nav><h3>Todos os guias</h3><nav class="doc-side-links"><a href="assignment-feedback-tools.html">Feedback de tarefas</a>
+<a href="#restricoes-de-privacidade-e-estatisticas">Restrições de privacidade e estatísticas</a>
+<a href="#validacao-pedagogica">Validação pedagógica</a></nav><h3>Todos os guias</h3><nav class="doc-side-links"><a href="assignment-feedback-tools.html">Feedback de tarefas</a>
 <a href="course-groups-restrictions-completion.html">Grupos, restrições e conclusão</a>
 <a href="course-module-maintenance.html">Criação de tarefas e exclusão segura</a>
 <a href="gradebook-completion-mcp.html">Notas e progresso</a>

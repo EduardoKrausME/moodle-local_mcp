@@ -6,7 +6,7 @@
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
 //
-// Moodle is distributed in the hope that it will be useful,
+// This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU General Public License for more details.
@@ -26,3 +26,31 @@ defined('MOODLE_INTERNAL') || die;
 
 $string['pluginname'] = 'Ferramentas MCP para Questionário';
 $string['privacy:metadata'] = 'Esta integração não armazena dados pessoais próprios.';
+$string['quiz_validate_description'] = 'Avalia um questionário com um perfil pedagógico versionado usando dados de auditoria somente para leitura. Nenhuma configuração ou tentativa é alterada.';
+$string['quiz_validate_title'] = 'Validar questionário';
+$string['validation_profile_certification'] = 'Certificação';
+$string['validation_profile_certification_description'] = 'Referência para fluxos de certificação. Limites de tempo, tentativas, divulgação de respostas e proctoring permanecem recomendações, salvo exigência explícita da política local.';
+$string['validation_profile_custom'] = 'Personalizado';
+$string['validation_profile_custom_description'] = 'Regras definidas pelo solicitante. A instituição ou responsável pela avaliação determina os requisitos obrigatórios e as recomendações.';
+$string['validation_profile_formative'] = 'Formativo';
+$string['validation_profile_formative_description'] = 'Referência para prática e feedback formativo. As recomendações são consultivas e podem ser substituídas ou ampliadas.';
+$string['validation_profile_summative'] = 'Somativo';
+$string['validation_profile_summative_description'] = 'Referência para avaliação com nota. As recomendações são consultivas e devem respeitar o desenho avaliativo local.';
+$string['validation_result_fail'] = 'Esta condição obrigatória não foi atendida.';
+$string['validation_result_not_checked'] = 'Os dados necessários não estão disponíveis ou não podem ser interpretados nesta versão do Moodle.';
+$string['validation_result_pass'] = 'O valor observado atende a esta regra.';
+$string['validation_result_warning'] = 'Esta recomendação não foi atendida; avalie-a conforme o desenho da avaliação.';
+$string['validation_rule_answers_hidden_while_open_reason'] = 'Controlar a divulgação das respostas enquanto o questionário permanece aberto pode reduzir compartilhamentos não intencionais.';
+$string['validation_rule_answers_hidden_while_open_recommendation'] = 'Verifique se a indicação de acerto e a resposta correta devem permanecer ocultas enquanto o questionário estiver aberto.';
+$string['validation_rule_feedback_after_close_reason'] = 'O feedback após o encerramento pode apoiar a revisão e a consolidação da aprendizagem.';
+$string['validation_rule_feedback_after_close_recommendation'] = 'Avalie se deve disponibilizar feedback específico, geral ou global após o encerramento.';
+$string['validation_rule_finite_attempts_reason'] = 'Um número limitado de tentativas pode ser apropriado em avaliações controladas.';
+$string['validation_rule_finite_attempts_recommendation'] = 'Confirme a política de tentativas; no Moodle, zero representa tentativas ilimitadas.';
+$string['validation_rule_positive_grade_reason'] = 'Uma nota positiva pode ser relevante quando o questionário compõe uma avaliação.';
+$string['validation_rule_positive_grade_recommendation'] = 'Confirme se o questionário deve contribuir com uma nota positiva para o livro de notas do curso.';
+$string['validation_rule_practice_attempts_reason'] = 'A prática repetida pode se beneficiar de mais de uma tentativa.';
+$string['validation_rule_practice_attempts_recommendation'] = 'Se o objetivo for praticar, considere permitir mais de uma tentativa.';
+$string['validation_rule_questions_present_reason'] = 'Um questionário sem questões ainda não está pronto para disponibilização.';
+$string['validation_rule_questions_present_recommendation'] = 'Adicione ou selecione ao menos uma questão antes de disponibilizar o questionário.';
+$string['validation_rule_time_limit_reason'] = 'Um limite de tempo pode ser relevante em alguns fluxos de certificação.';
+$string['validation_rule_time_limit_recommendation'] = 'Confirme se a instituição ou o desenho da avaliação exige um limite de tempo.';

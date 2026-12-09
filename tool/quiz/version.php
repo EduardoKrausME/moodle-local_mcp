@@ -24,8 +24,8 @@
 
 defined('MOODLE_INTERNAL') || die;
 
-$plugin->release = '1.0.1';
-$plugin->version = 2026101000;
+$plugin->release = '1.0.2';
+$plugin->version = 2026120902;
 $plugin->component = 'mcptool_quiz';
 $plugin->requires = 2020110900;
 $plugin->maturity = MATURITY_STABLE;

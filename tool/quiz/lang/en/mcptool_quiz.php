@@ -6,7 +6,7 @@
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
 //
-// Moodle is distributed in the hope that it will be useful,
+// This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU General Public License for more details.
@@ -26,3 +26,31 @@ defined('MOODLE_INTERNAL') || die;
 
 $string['pluginname'] = 'Quiz activity MCP tools';
 $string['privacy:metadata'] = 'This integration stores no personal data of its own.';
+$string['quiz_validate_description'] = 'Evaluate a quiz against a versioned pedagogical profile using read-only audit facts. No settings or attempts are changed.';
+$string['quiz_validate_title'] = 'Validate quiz';
+$string['validation_profile_certification'] = 'Certification';
+$string['validation_profile_certification_description'] = 'Certification workflow baseline. Time limits, attempt limits, answer disclosure and proctoring remain recommendations unless explicitly required by local policy.';
+$string['validation_profile_custom'] = 'Custom';
+$string['validation_profile_custom_description'] = 'Caller-defined rules. The institution or assessment owner defines required conditions and recommendations.';
+$string['validation_profile_formative'] = 'Formative';
+$string['validation_profile_formative_description'] = 'Practice and formative feedback baseline. Recommendations are advisory and may be replaced or extended.';
+$string['validation_profile_summative'] = 'Summative';
+$string['validation_profile_summative_description'] = 'Graded assessment baseline. Recommendations are advisory and must be aligned with the local assessment design.';
+$string['validation_result_fail'] = 'This required condition was not met.';
+$string['validation_result_not_checked'] = 'The required data is unavailable or cannot be interpreted on this Moodle version.';
+$string['validation_result_pass'] = 'The observed value satisfies this rule.';
+$string['validation_result_warning'] = 'This recommendation was not met; review it in the context of the assessment design.';
+$string['validation_rule_answers_hidden_while_open_reason'] = 'Keeping answer disclosure controlled while the quiz remains open can reduce unintended sharing.';
+$string['validation_rule_answers_hidden_while_open_recommendation'] = 'Review whether correctness and right-answer information should remain hidden while the quiz is open.';
+$string['validation_rule_feedback_after_close_reason'] = 'Feedback after the quiz closes may support review and consolidation of learning.';
+$string['validation_rule_feedback_after_close_recommendation'] = 'Review whether to provide specific, general or overall feedback after closing.';
+$string['validation_rule_finite_attempts_reason'] = 'A finite attempt count may be appropriate for controlled assessments.';
+$string['validation_rule_finite_attempts_recommendation'] = 'Confirm the intended attempt policy; zero means unlimited attempts in Moodle.';
+$string['validation_rule_positive_grade_reason'] = 'A positive grade may be relevant when the quiz contributes to assessment.';
+$string['validation_rule_positive_grade_recommendation'] = 'Confirm whether the quiz should contribute a positive grade to the course gradebook.';
+$string['validation_rule_practice_attempts_reason'] = 'Repeated practice may benefit from more than one attempt.';
+$string['validation_rule_practice_attempts_recommendation'] = 'If this quiz is intended for practice, consider allowing more than one attempt.';
+$string['validation_rule_questions_present_reason'] = 'A quiz without questions is not ready to be delivered.';
+$string['validation_rule_questions_present_recommendation'] = 'Add or select at least one question before delivering the quiz.';
+$string['validation_rule_time_limit_reason'] = 'A time limit may be relevant for some certification workflows.';
+$string['validation_rule_time_limit_recommendation'] = 'Confirm whether a time limit is required by the institution or assessment design.';
