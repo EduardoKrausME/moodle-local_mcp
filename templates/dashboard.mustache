@@ -57,12 +57,12 @@
     }
 }}
 {{> local_mcp/chatgpt_setup}}
-<div class="d-flex flex-wrap justify-content-between align-items-start mb-3">
+<div class="local-mcp-dashboard-header d-flex flex-wrap justify-content-between align-items-start mb-3">
     <div>
         <h3 class="h4 mb-1">{{#str}}dashboardoverview, local_mcp{{/str}}</h3>
         <p class="text-muted mb-2">{{#str}}dashboardtodaydescription, local_mcp{{/str}}</p>
     </div>
-    <nav class="d-flex flex-wrap mb-2" aria-label="{{#str}}dashboardquicklinks, local_mcp{{/str}}">
+    <nav class="local-mcp-dashboard-nav d-flex flex-wrap mb-2" aria-label="{{#str}}dashboardquicklinks, local_mcp{{/str}}">
         <a class="btn btn-primary btn-sm mr-2 mb-2" href="{{{newconnectionurl}}}">{{#str}}newconnection, local_mcp{{/str}}</a>
         <a class="btn btn-outline-secondary btn-sm mr-2 mb-2" href="{{{readapisurl}}}">{{#str}}readapis, local_mcp{{/str}}</a>
         <a class="btn btn-outline-secondary btn-sm mr-2 mb-2" href="{{{writeapisurl}}}">{{#str}}writeapis, local_mcp{{/str}}</a>
@@ -71,178 +71,136 @@
     </nav>
 </div>
 
-<div class="row local-mcp-dashboard-metrics">
-    <div class="col-12 col-sm-6 col-lg-4 mb-3">
-        <a class="card h-100 shadow-sm text-body text-decoration-none local-mcp-dashboard-metric"
-           href="{{{connectionsurl}}}">
-            <div class="card-body d-flex flex-column p-3">
-                <div class="d-flex align-items-center justify-content-between mb-3">
-                    <span class="d-inline-flex align-items-center justify-content-center rounded border text-primary p-2"
-                          aria-hidden="true">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                            <path d="M10 13a4 4 0 0 0 6 .5l4-4a4 4 0 0 0-5.7-5.7l-2.3 2.3"/>
-                            <path d="M14 11a4 4 0 0 0-6-.5l-4 4a4 4 0 0 0 5.7 5.7l2.3-2.3"/>
-                        </svg>
-                    </span>
-                    <svg class="text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
-                         aria-hidden="true" focusable="false">
-                        <path d="M5 12h14m-6-6 6 6-6 6"/>
-                    </svg>
-                </div>
-                <div class="h2 font-weight-bold mb-2 text-primary">{{connections}}</div>
-                <div class="font-weight-bold mt-auto">{{#str}}dashboardconnections, local_mcp{{/str}}</div>
-            </div>
-        </a>
-    </div>
-    <div class="col-12 col-sm-6 col-lg-4 mb-3">
-        <a class="card h-100 shadow-sm text-body text-decoration-none local-mcp-dashboard-metric"
-           href="{{{clientsurl}}}">
-            <div class="card-body d-flex flex-column p-3">
-                <div class="d-flex align-items-center justify-content-between mb-3">
-                    <span class="d-inline-flex align-items-center justify-content-center rounded border text-info p-2"
-                          aria-hidden="true">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                            <rect x="3" y="4" width="18" height="13" rx="2"/>
-                            <path d="M8 21h8m-4-4v4"/>
-                        </svg>
-                    </span>
-                    <svg class="text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
-                         aria-hidden="true" focusable="false">
-                        <path d="M5 12h14m-6-6 6 6-6 6"/>
-                    </svg>
-                </div>
-                <div class="h2 font-weight-bold mb-2 text-info">{{clients}}</div>
-                <div class="font-weight-bold mt-auto">{{#str}}dashboardclients, local_mcp{{/str}}</div>
-            </div>
-        </a>
-    </div>
-    <div class="col-12 col-sm-6 col-lg-4 mb-3">
-        <a class="card h-100 shadow-sm text-body text-decoration-none local-mcp-dashboard-metric"
-           href="{{{writeapisurl}}}">
-            <div class="card-body d-flex flex-column p-3">
-                <div class="d-flex align-items-center justify-content-between mb-3">
-                    <span class="d-inline-flex align-items-center justify-content-center rounded border text-primary p-2"
-                          aria-hidden="true">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                            <rect x="3" y="3" width="7" height="7" rx="1"/>
-                            <rect x="14" y="3" width="7" height="7" rx="1"/>
-                            <rect x="3" y="14" width="7" height="7" rx="1"/>
-                            <rect x="14" y="14" width="7" height="7" rx="1"/>
-                        </svg>
-                    </span>
-                    <svg class="text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
-                         aria-hidden="true" focusable="false">
-                        <path d="M5 12h14m-6-6 6 6-6 6"/>
-                    </svg>
-                </div>
-                <div class="h2 font-weight-bold mb-2 text-primary">{{totaltools}}</div>
-                <div class="font-weight-bold mt-auto">{{#str}}dashboardtotaltools, local_mcp{{/str}}</div>
-            </div>
-        </a>
-    </div>
+<div class="local-mcp-dashboard-metrics is-infrastructure">
+    <a class="local-mcp-dashboard-metric is-blue" href="{{{connectionsurl}}}">
+        <span class="local-mcp-dashboard-metric-heading">
+            <span class="local-mcp-dashboard-metric-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <path d="M10 13a4 4 0 0 0 6 .5l4-4a4 4 0 0 0-5.7-5.7l-2.3 2.3"/>
+                <path d="M14 11a4 4 0 0 0-6-.5l-4 4a4 4 0 0 0 5.7 5.7l2.3-2.3"/>
+                </svg>
+            </span>
+            <span>{{#str}}dashboardconnections, local_mcp{{/str}}</span>
+        </span>
+        <strong class="local-mcp-dashboard-metric-value">{{connections}}</strong>
+        <svg class="local-mcp-dashboard-metric-arrow" width="18" height="18" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M5 12h14m-6-6 6 6-6 6"/>
+        </svg>
+    </a>
+    <a class="local-mcp-dashboard-metric is-violet" href="{{{clientsurl}}}">
+        <span class="local-mcp-dashboard-metric-heading">
+            <span class="local-mcp-dashboard-metric-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <rect x="3" y="4" width="18" height="13" rx="2"/>
+                <path d="M8 21h8m-4-4v4"/>
+                </svg>
+            </span>
+            <span>{{#str}}dashboardclients, local_mcp{{/str}}</span>
+        </span>
+        <strong class="local-mcp-dashboard-metric-value">{{clients}}</strong>
+        <svg class="local-mcp-dashboard-metric-arrow" width="18" height="18" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M5 12h14m-6-6 6 6-6 6"/>
+        </svg>
+    </a>
+    <a class="local-mcp-dashboard-metric is-indigo" href="{{{writeapisurl}}}">
+        <span class="local-mcp-dashboard-metric-heading">
+            <span class="local-mcp-dashboard-metric-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <rect x="3" y="3" width="7" height="7" rx="1"/>
+                <rect x="14" y="3" width="7" height="7" rx="1"/>
+                <rect x="3" y="14" width="7" height="7" rx="1"/>
+                <rect x="14" y="14" width="7" height="7" rx="1"/>
+                </svg>
+            </span>
+            <span>{{#str}}dashboardtotaltools, local_mcp{{/str}}</span>
+        </span>
+        <strong class="local-mcp-dashboard-metric-value">{{totaltools}}</strong>
+        <svg class="local-mcp-dashboard-metric-arrow" width="18" height="18" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M5 12h14m-6-6 6 6-6 6"/>
+        </svg>
+    </a>
 </div>
-<div class="row local-mcp-dashboard-metrics">
-    <div class="col-12 col-sm-6 col-xl-3 mb-3">
-        <a class="card h-100 shadow-sm text-body text-decoration-none local-mcp-dashboard-metric"
-           href="{{{readauditurl}}}">
-            <div class="card-body d-flex flex-column p-3">
-                <div class="d-flex align-items-center justify-content-between mb-3">
-                    <span class="d-inline-flex align-items-center justify-content-center rounded border text-info p-2"
-                          aria-hidden="true">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
-                            <circle cx="12" cy="12" r="3"/>
-                        </svg>
-                    </span>
-                    <svg class="text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
-                         aria-hidden="true" focusable="false">
-                        <path d="M5 12h14m-6-6 6 6-6 6"/>
-                    </svg>
-                </div>
-                <div class="h2 font-weight-bold mb-2 text-info">{{readtoday}}</div>
-                <div class="font-weight-bold mt-auto">{{#str}}dashboardreadtoday, local_mcp{{/str}}</div>
-            </div>
-        </a>
-    </div>
-    <div class="col-12 col-sm-6 col-xl-3 mb-3">
-        <a class="card h-100 shadow-sm text-body text-decoration-none local-mcp-dashboard-metric"
-           href="{{{writeauditurl}}}">
-            <div class="card-body d-flex flex-column p-3">
-                <div class="d-flex align-items-center justify-content-between mb-3">
-                    <span class="d-inline-flex align-items-center justify-content-center rounded border text-warning p-2"
-                          aria-hidden="true">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                            <path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15l-1 6Z"/>
-                        </svg>
-                    </span>
-                    <svg class="text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
-                         aria-hidden="true" focusable="false">
-                        <path d="M5 12h14m-6-6 6 6-6 6"/>
-                    </svg>
-                </div>
-                <div class="h2 font-weight-bold mb-2 text-body">{{writetoday}}</div>
-                <div class="font-weight-bold mt-auto">{{#str}}dashboardwritetoday, local_mcp{{/str}}</div>
-            </div>
-        </a>
-    </div>
-    <div class="col-12 col-sm-6 col-xl-3 mb-3">
-        <a class="card h-100 shadow-sm text-body text-decoration-none local-mcp-dashboard-metric"
-           href="{{{completedwriteauditurl}}}">
-            <div class="card-body d-flex flex-column p-3">
-                <div class="d-flex align-items-center justify-content-between mb-3">
-                    <span class="d-inline-flex align-items-center justify-content-center rounded border text-success p-2"
-                          aria-hidden="true">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                            <circle cx="12" cy="12" r="9"/>
-                            <path d="m8 12 3 3 5-6"/>
-                        </svg>
-                    </span>
-                    <svg class="text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
-                         aria-hidden="true" focusable="false">
-                        <path d="M5 12h14m-6-6 6 6-6 6"/>
-                    </svg>
-                </div>
-                <div class="h2 font-weight-bold mb-2 text-success">{{writecompletedtoday}}</div>
-                <div class="font-weight-bold mt-auto">{{#str}}dashboardwritecompletedtoday, local_mcp{{/str}}</div>
-            </div>
-        </a>
-    </div>
-    <div class="col-12 col-sm-6 col-xl-3 mb-3">
-        <a class="card h-100 shadow-sm text-body text-decoration-none local-mcp-dashboard-metric"
-           href="{{{writeauditurl}}}">
-            <div class="card-body d-flex flex-column p-3">
-                <div class="d-flex align-items-center justify-content-between mb-3">
-                    <span class="d-inline-flex align-items-center justify-content-center rounded border text-danger p-2"
-                          aria-hidden="true">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                            <path d="M10.3 4 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0Z"/>
-                            <path d="M12 9v4m0 3h.01"/>
-                        </svg>
-                    </span>
-                    <svg class="text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
-                         aria-hidden="true" focusable="false">
-                        <path d="M5 12h14m-6-6 6 6-6 6"/>
-                    </svg>
-                </div>
-                <div class="h2 font-weight-bold mb-2 text-danger">{{destructivetoday}}</div>
-                <div class="font-weight-bold mt-auto">{{#str}}dashboarddestructivetoday, local_mcp{{/str}}</div>
-            </div>
-        </a>
-    </div>
+<div class="local-mcp-dashboard-metrics is-activity">
+    <a class="local-mcp-dashboard-metric is-cyan" href="{{{readauditurl}}}">
+        <span class="local-mcp-dashboard-metric-heading">
+            <span class="local-mcp-dashboard-metric-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                <circle cx="12" cy="12" r="3"/>
+                </svg>
+            </span>
+            <span>{{#str}}dashboardreadtoday, local_mcp{{/str}}</span>
+        </span>
+        <strong class="local-mcp-dashboard-metric-value">{{readtoday}}</strong>
+        <svg class="local-mcp-dashboard-metric-arrow" width="18" height="18" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M5 12h14m-6-6 6 6-6 6"/>
+        </svg>
+    </a>
+    <a class="local-mcp-dashboard-metric is-amber" href="{{{writeauditurl}}}">
+        <span class="local-mcp-dashboard-metric-heading">
+            <span class="local-mcp-dashboard-metric-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15l-1 6Z"/>
+                </svg>
+            </span>
+            <span>{{#str}}dashboardwritetoday, local_mcp{{/str}}</span>
+        </span>
+        <strong class="local-mcp-dashboard-metric-value">{{writetoday}}</strong>
+        <svg class="local-mcp-dashboard-metric-arrow" width="18" height="18" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M5 12h14m-6-6 6 6-6 6"/>
+        </svg>
+    </a>
+    <a class="local-mcp-dashboard-metric is-green" href="{{{completedwriteauditurl}}}">
+        <span class="local-mcp-dashboard-metric-heading">
+            <span class="local-mcp-dashboard-metric-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="m8 12 3 3 5-6"/>
+                </svg>
+            </span>
+            <span>{{#str}}dashboardwritecompletedtoday, local_mcp{{/str}}</span>
+        </span>
+        <strong class="local-mcp-dashboard-metric-value">{{writecompletedtoday}}</strong>
+        <svg class="local-mcp-dashboard-metric-arrow" width="18" height="18" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M5 12h14m-6-6 6 6-6 6"/>
+        </svg>
+    </a>
+    <a class="local-mcp-dashboard-metric is-{{#destructivetoday}}red{{/destructivetoday}}{{^destructivetoday}}green{{/destructivetoday}}" href="{{{writeauditurl}}}">
+        <span class="local-mcp-dashboard-metric-heading">
+            <span class="local-mcp-dashboard-metric-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                <path d="M10.3 4 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0Z"/>
+                <path d="M12 9v4m0 3h.01"/>
+                </svg>
+            </span>
+            <span>{{#str}}dashboarddestructivetoday, local_mcp{{/str}}</span>
+        </span>
+        <strong class="local-mcp-dashboard-metric-value">{{destructivetoday}}</strong>
+        <svg class="local-mcp-dashboard-metric-arrow" width="18" height="18" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+             stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M5 12h14m-6-6 6 6-6 6"/>
+        </svg>
+    </a>
 </div>
 
 <h3 class="h4 mt-3">{{#str}}dashboardactivityheading, local_mcp{{/str}}</h3>
@@ -250,7 +208,7 @@
 {{#hasactivity}}
     <div class="row">
         <div class="col-lg-8 mb-3">
-            <div class="card h-100">
+            <div class="card h-100 local-mcp-dashboard-panel">
                 <div class="card-body">
                     <h4 class="h5">{{#str}}dashboardactivitychart, local_mcp{{/str}}</h4>
                     {{{activitychart}}}
@@ -258,7 +216,7 @@
             </div>
         </div>
         <div class="col-lg-4 mb-3">
-            <div class="card h-100">
+            <div class="card h-100 local-mcp-dashboard-panel">
                 <div class="card-body">
                     <h4 class="h5">{{#str}}dashboardstatuschart, local_mcp{{/str}}</h4>
                     {{{statuschart}}}
@@ -282,7 +240,7 @@
 {{#hasplugins}}
     <div class="row">
         <div class="col-xl-8 mb-3">
-            <div class="card h-100">
+            <div class="card h-100 local-mcp-dashboard-panel">
                 <div class="card-body">
                     <div class="table-responsive">
                         <table class="generaltable">
@@ -317,7 +275,7 @@
             </div>
         </div>
         <div class="col-xl-4 mb-3">
-            <div class="card h-100">
+            <div class="card h-100 local-mcp-dashboard-panel">
                 <div class="card-body">
                     <h4 class="h5">{{#str}}dashboardpluginschart, local_mcp{{/str}}</h4>
                     {{{pluginchart}}}
