@@ -181,6 +181,9 @@ final class add_question extends base_tool {
         $transaction = $DB->start_delegated_transaction();
         try {
             [$cm, $quiz, $questionid] = $this->validate_target($a, $identity);
+            $gradeparams = ["courseid" => $cm->course, "itemtype" => "mod",
+                "itemmodule" => "quiz", "iteminstance" => $quiz->id];
+            $beforegradeitems = $DB->count_records("grade_items", $gradeparams);
             $before = $DB->get_fieldset_select("quiz_slots", "id", "quizid = ?", [$quiz->id]);
             $added = quiz_add_quiz_question($questionid, $quiz, (int)($a["page"] ?? 0));
             if ($added === false) {
@@ -205,10 +208,15 @@ final class add_question extends base_tool {
                 $structure->update_slot_version($slotid, (int)$a["version"]);
             }
             quiz_compat::recompute_sumgrades((int)$quiz->id);
+            $gradeitems = $DB->count_records("grade_items", $gradeparams);
+            if ((float)$quiz->grade === 0.0 && $beforegradeitems === 0 && $gradeitems !== 0) {
+                throw new api_exception("invalid_params", 409, "Unexpected gradebook item for a zero-grade quiz.");
+            }
             $transaction->allow_commit();
             return ["cmid" => (int)$cm->id, "quizid" => (int)$quiz->id,
                 "questionid" => $questionid, "slotid" => $slotid,
-                "pinned_version" => $a["version"] ?? null, "added" => true];
+                "pinned_version" => $a["version"] ?? null, "added" => true,
+                "gradebook_item_count" => $gradeitems];
         } catch (\Throwable $exception) {
             $transaction->rollback($exception);
         }

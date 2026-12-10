@@ -35,6 +35,9 @@ use local_mcp\security\authenticated_identity;
  * @covers \mcptool_quiz\quiz_service
  * @covers \mcptool_quiz\quiz_audit_service
  * @covers \mcptool_quiz\quiz_review_service
+ * @covers \mcptool_quiz\quiz_feedback_service
+ * @covers \mcptool_quiz\write\set_section_shuffle
+ * @covers \mcptool_quiz\write\set_question_version
  * @covers \mcptool_quiz\write\add_question
  * @covers \mcptool_quiz\attempt_service
  * @covers \mcptool_quiz\regrade_service
@@ -264,5 +267,58 @@ final class quiz_tools_test extends advanced_testcase {
         $this->assertTrue($facts["quiz.all_questions_version_pinned"]);
         $this->assertSame(0, $facts["quiz.gradebook_item_count"]);
         $this->assertGreaterThan(0, $facts["quiz.sumgrades"]);
+    }
+
+    /**
+     * A zero-grade quiz can use a single overall feedback message.
+     */
+    public function test_zero_grade_overall_feedback(): void {
+        global $DB, $CFG, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $tool = new \mcptool_quiz\write\create_activity();
+        $args = ["courseid" => $course->id, "sectionnum" => 0, "name" => "Feedback quiz",
+            "visible" => false, "grade" => 0, "overallfeedback" => "<p>Initial feedback</p>",
+            "review" => ["immediately_after" => ["overallfeedback" => true]]];
+        $result = $tool->execute($args, $identity);
+        require_once($CFG->dirroot . "/mod/quiz/locallib.php");
+        $quiz = $DB->get_record("quiz", ["id" => $result["instanceid"]], "*", MUST_EXIST);
+        $context = \context_module::instance($result["cmid"]);
+        $this->assertStringContainsString("Initial feedback", quiz_feedback_for_grade(0, $quiz, $context));
+        $change = ["cmid" => $result["cmid"], "overallfeedback" => "<p>Updated feedback</p>"];
+        $preview = quiz_service::update_preview($change, $identity);
+        $change["expected_settings_sha256"] = $preview["settings_sha256"];
+        quiz_service::update($change, $identity);
+        $this->assertStringContainsString("Updated feedback", quiz_feedback_for_grade(0, $quiz, $context));
+        $facts = quiz_audit_service::snapshot($result["cmid"], $identity)["facts"];
+        $this->assertTrue($facts["quiz.has_overallfeedback"]);
+        $this->assertSame(1, $facts["quiz.overallfeedback_count"]);
+        $this->assertTrue($facts["quiz.review_overallfeedback_immediately_after"]);
+        $this->assertSame(0, $facts["quiz.gradebook_item_count"]);
+    }
+
+    /**
+     * A shuffle change invalidates an earlier layout snapshot.
+     */
+    public function test_section_shuffle_changes_layout_hash(): void {
+        global $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $module = $this->getDataGenerator()->create_module("quiz", ["course" => $course->id]);
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $layout = quiz_service::slots(["cmid" => $module->cmid], $identity);
+        $tool = new \mcptool_quiz\write\set_section_shuffle();
+        $args = ["cmid" => $module->cmid, "quizsectionid" => $layout["sections"][0]["quizsectionid"],
+            "shufflequestions" => !$layout["sections"][0]["shufflequestions"],
+            "expected_layout_sha256" => $layout["layout_sha256"]];
+        $preview = $tool->preview($args, $identity);
+        $this->assertSame($args["shufflequestions"], $preview["after"]);
+        $result = $tool->execute($args, $identity);
+        $this->assertNotSame($layout["layout_sha256"], $result["layout_sha256"]);
+        $this->expectException(api_exception::class);
+        $tool->preview($args, $identity);
     }
 }

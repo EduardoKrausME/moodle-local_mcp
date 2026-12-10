@@ -89,7 +89,14 @@ final class quiz_audit_service {
         $facts["quiz.gradebook_item_count"] = $DB->count_records("grade_items", [
             "courseid" => $course->id, "itemtype" => "mod", "itemmodule" => "quiz", "iteminstance" => $quiz->id,
         ]);
-        $facts["quiz.overallfeedback_count"] = $DB->count_records("quiz_feedback", ["quizid" => $quiz->id]);
+        $feedback = $DB->get_records("quiz_feedback", ["quizid" => $quiz->id], "id ASC");
+        $facts["quiz.overallfeedback_count"] = count($feedback);
+        $facts["quiz.has_overallfeedback"] = false;
+        foreach ($feedback as $entry) {
+            if (trim($entry->feedbacktext) !== "") {
+                $facts["quiz.has_overallfeedback"] = true;
+            }
+        }
         $sections = $DB->get_records("quiz_sections", ["quizid" => $quiz->id], "firstslot ASC");
         $facts["quiz.shufflequestions"] = count($sections) > 0;
         foreach ($sections as $section) {
@@ -145,6 +152,7 @@ final class quiz_audit_service {
                 "quiz.shufflequestions" => "quiz_sections",
                 "quiz.gradebook_item_count" => "grade_items",
                 "quiz.overallfeedback_count" => "quiz_feedback",
+                "quiz.has_overallfeedback" => "quiz_feedback",
                 "quiz.all_questions_version_pinned" => "question_references",
             ],
         ];

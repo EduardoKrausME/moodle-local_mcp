@@ -203,6 +203,7 @@ final class quiz_validation_service {
             "quiz.shufflequestions" => "quiz_sections",
             "quiz.gradebook_item_count" => "grade_items",
             "quiz.overallfeedback_count" => "quiz_feedback",
+            "quiz.has_overallfeedback" => "quiz_feedback",
             "quiz.all_questions_version_pinned" => "question_references",
         ];
         return $sources[$fact] ?? "quiz";

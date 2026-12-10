@@ -94,9 +94,7 @@ final class create_activity extends activity_create_base {
         $review = \mcptool_quiz\quiz_review_service::normalize($a["review"] ?? [], $info->preferredbehaviour);
         \mcptool_quiz\quiz_review_service::apply_to_form($info, $review);
         if (array_key_exists("overallfeedback", $a)) {
-            $info->feedbacktext = [["text" => clean_text($a["overallfeedback"], FORMAT_HTML),
-                "format" => FORMAT_HTML, "itemid" => 0]];
-            $info->feedbackboundaries = [];
+            \mcptool_quiz\quiz_feedback_service::configure($info, $a["overallfeedback"]);
         }
         if (!empty($a["completion_disabled"])) {
             $info->completion = 0;

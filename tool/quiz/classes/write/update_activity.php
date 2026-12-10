@@ -85,6 +85,8 @@ final class update_activity extends \local_mcp\write\tool\base_tool {
             "attempts" => ["type" => "integer", "minimum" => 0],
             "preferredbehaviour" => ["type" => "string", "enum" => ["deferredfeedback", "immediatefeedback", "interactive"]],
             "shuffleanswers" => ["type" => "boolean"],
+            "overallfeedback" => ["type" => "string", "maxLength" => 30000,
+                "description" => "Explicitly replace all overall feedback bands with one text; empty text removes them."],
             "review" => \mcptool_quiz\quiz_review_service::schema(),
             "expected_settings_sha256" => ["type" => "string", "pattern" => "^[a-f0-9]{64}$"],
         ], ["cmid"]);

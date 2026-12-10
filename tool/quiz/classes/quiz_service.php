@@ -153,7 +153,8 @@ final class quiz_service {
         $changes = self::update_changes($quiz, $a);
         $before = [];
         foreach ($changes as $field => $value) {
-            $before[$field] = $quiz->$field;
+            $before[$field] = $field === "overallfeedback" ? quiz_feedback_service::preview((int)$quiz->id)
+                : $quiz->$field;
         }
         return ["cmid" => (int)$a["cmid"], "before" => $before, "after" => $changes,
             "settings_sha256" => self::settings_hash($quiz)];
@@ -194,7 +195,7 @@ final class quiz_service {
                     : ($field === "intro" ? clean_text($a[$field], FORMAT_HTML) : (int)$a[$field]);
             }
         }
-        if (array_intersect(["preferredbehaviour", "shuffleanswers", "review"], array_keys($a))) {
+        if (array_intersect(["preferredbehaviour", "shuffleanswers", "review", "overallfeedback"], array_keys($a))) {
             if (quiz_has_attempts($quiz->id)) {
                 throw new api_exception("quiz_has_attempts", 409);
             }
@@ -203,6 +204,9 @@ final class quiz_service {
             }
             if (array_key_exists("shuffleanswers", $a)) {
                 $changes["shuffleanswers"] = (int)$a["shuffleanswers"];
+            }
+            if (array_key_exists("overallfeedback", $a)) {
+                $changes["overallfeedback"] = clean_text($a["overallfeedback"], FORMAT_HTML);
             }
             if (array_key_exists("review", $a) || array_key_exists("preferredbehaviour", $a)) {
                 $review = quiz_review_service::normalize($a["review"] ?? [],
@@ -230,12 +234,13 @@ final class quiz_service {
      */
     public static function update(array $a, authenticated_identity $identity): array {
         global $DB, $CFG;
-        [$quiz, $cm] = self::target((int)$a["cmid"], $identity, "mod/quiz:manage");
+        [$quiz, $cm, $context] = self::target((int)$a["cmid"], $identity, "mod/quiz:manage");
         require_once($CFG->dirroot . "/mod/quiz/locallib.php");
         require_once($CFG->dirroot . "/mod/quiz/lib.php");
         $changes = self::update_changes($quiz, $a);
         $changed = array_keys($changes);
         $record = (object)(["id" => $quiz->id, "timemodified" => time()] + $changes);
+        unset($record->overallfeedback);
         if (array_key_exists("intro", $changes)) {
             $record->introformat = FORMAT_HTML;
         }
@@ -243,6 +248,9 @@ final class quiz_service {
         try {
             $DB->update_record("quiz", $record);
             $updated = $DB->get_record("quiz", ["id" => $quiz->id], "*", MUST_EXIST);
+            if (array_key_exists("overallfeedback", $changes)) {
+                quiz_feedback_service::replace($updated, $context->id, $changes["overallfeedback"]);
+            }
             quiz_update_events($updated);
             if (array_intersect($changed, ["timeopen", "timeclose", "timelimit"])) {
                 quiz_update_open_attempts(["quizid" => $quiz->id]);

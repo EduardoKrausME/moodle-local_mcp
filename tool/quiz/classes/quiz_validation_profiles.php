@@ -65,6 +65,7 @@ final class quiz_validation_profiles {
         "quiz.completion",
         "quiz.gradebook_item_count",
         "quiz.overallfeedback_count",
+        "quiz.has_overallfeedback",
         "quiz.shufflequestions",
         "quiz.all_questions_version_pinned",
         "quiz.review_attempt_during",
