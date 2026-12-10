@@ -72,20 +72,20 @@ function xmldb_local_mcp_upgrade(int $oldversion): bool {
     if ($oldversion < 2026120902) {
         $dbman = $DB->get_manager();
         $table = new xmldb_table('local_mcp_upload');
-        $table->add_field('id', XMLDB_TYPE_INT, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
         $table->add_field('publicid', XMLDB_TYPE_CHAR, '64', null, XMLDB_NOTNULL, null);
-        $table->add_field('userid', XMLDB_TYPE_INT, '10', null, XMLDB_NOTNULL, null);
+        $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null);
         $table->add_field('binding', XMLDB_TYPE_CHAR, '64', null, XMLDB_NOTNULL, null);
-        $table->add_field('courseid', XMLDB_TYPE_INT, '10', null, XMLDB_NOTNULL, null);
+        $table->add_field('courseid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null);
         $table->add_field('purpose', XMLDB_TYPE_CHAR, '64', null, XMLDB_NOTNULL, null);
-        $table->add_field('cmid', XMLDB_TYPE_INT, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('cmid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
         $table->add_field('filename', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null);
-        $table->add_field('filesize', XMLDB_TYPE_INT, '10', null, XMLDB_NOTNULL, null);
+        $table->add_field('filesize', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null);
         $table->add_field('sha256', XMLDB_TYPE_CHAR, '64', null, XMLDB_NOTNULL, null);
-        $table->add_field('chunkbytes', XMLDB_TYPE_INT, '10', null, XMLDB_NOTNULL, null);
+        $table->add_field('chunkbytes', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null);
         $table->add_field('state', XMLDB_TYPE_CHAR, '24', null, XMLDB_NOTNULL, null);
-        $table->add_field('timecreated', XMLDB_TYPE_INT, '10', null, XMLDB_NOTNULL, null);
-        $table->add_field('expiresat', XMLDB_TYPE_INT, '10', null, XMLDB_NOTNULL, null);
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null);
+        $table->add_field('expiresat', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null);
         $table->add_field('result', XMLDB_TYPE_TEXT, null, null, null, null);
         $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
         $table->add_index('publicid_uix', XMLDB_INDEX_UNIQUE, ['publicid']);
