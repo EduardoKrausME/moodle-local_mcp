@@ -85,6 +85,9 @@ final class add_question extends base_tool {
             'cmid' => ['type' => 'integer', 'minimum' => 1],
             'questionid' => ['type' => 'integer', 'minimum' => 1],
             'page' => ['type' => 'integer', 'minimum' => 0],
+            "version" => ["type" => "integer", "minimum" => 1,
+                "description" => "Pin the supplied question ID to this exact bank version."],
+            "expected_layout_sha256" => ["type" => "string", "pattern" => "^[a-f0-9]{64}$"],
         ], ['cmid', 'questionid']);
     }
 
@@ -116,10 +119,23 @@ final class add_question extends base_tool {
         }
         $questionid = (int)$a["questionid"];
         input_guard::record("question", $questionid, "question_not_found");
-        if (bank_service::row($questionid)->status !== "ready") {
+        $question = bank_service::row($questionid);
+        if ($question->status !== "ready") {
             throw new api_exception("question_not_ready", 400);
         }
         quiz_require_question_use($questionid);
+        if (isset($a["version"])) {
+            if (!$DB->get_manager()->table_exists("question_references") ||
+                    !method_exists(\\mod_quiz\\structure::class, "update_slot_version")) {
+                throw new api_exception("invalid_params", 400, "Fixed question versions are not supported.");
+            }
+            if ((int)$question->version !== (int)$a["version"]) {
+                throw new api_exception("question_version_conflict", 409);
+            }
+        }
+        if (isset($a["expected_layout_sha256"])) {
+            \\mcptool_quiz\\quiz_service::verify_layout((int)$quiz->id, $a["expected_layout_sha256"]);
+        }
         return [$cm, $quiz, $questionid];
     }
 
@@ -130,11 +146,23 @@ final class add_question extends base_tool {
      * @param authenticated_identity $identity Authenticated user.
      * @return array
      */
+    public function supports_dry_run(): bool {
+        return true;
+    }
+
+    /**
+     * Preview the selected question and version policy.
+     *
+     * @param array $a Tool arguments.
+     * @param authenticated_identity $identity Acting user.
+     * @return array
+     */
     public function preview(array $a, authenticated_identity $identity): array {
         [$cm, $quiz, $questionid] = $this->validate_target($a);
         return ["operation" => $this->get_name(), "cmid" => (int)$cm->id,
             "quizid" => (int)$quiz->id, "questionid" => $questionid,
-            "page" => (int)($a["page"] ?? 0)];
+            "page" => (int)($a["page"] ?? 0), "pinned_version" => $a["version"] ?? null,
+            "layout_sha256" => \\mcptool_quiz\\quiz_service::layout_hash((int)$quiz->id)];
     }
 
     /**
@@ -145,13 +173,33 @@ final class add_question extends base_tool {
      * @return array
      */
     public function execute(array $a, authenticated_identity $identity): array {
-        [$cm, $quiz, $questionid] = $this->validate_target($a);
-        $added = quiz_add_quiz_question($questionid, $quiz, (int)($a["page"] ?? 0));
-        if ($added === false) {
-            throw new api_exception("question_already_in_quiz", 409);
+
+        global $DB;
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            [$cm, $quiz, $questionid] = $this->validate_target($a);
+            $before = $DB->get_fieldset_select("quiz_slots", "id", "quizid = ?", [$quiz->id]);
+            $added = quiz_add_quiz_question($questionid, $quiz, (int)($a["page"] ?? 0));
+            if ($added === false) {
+                throw new api_exception("question_already_in_quiz", 409);
+            }
+            $after = $DB->get_fieldset_select("quiz_slots", "id", "quizid = ?", [$quiz->id]);
+            $newslots = array_values(array_diff($after, $before));
+            if (count($newslots) !== 1) {
+                throw new api_exception("quiz_layout_changed", 409);
+            }
+            $slotid = (int)$newslots[0];
+            if (isset($a["version"])) {
+                $structure = quiz_compat::structure((int)$quiz->id);
+                $structure->update_slot_version($slotid, (int)$a["version"]);
+            }
+            quiz_compat::recompute_sumgrades((int)$quiz->id);
+            $transaction->allow_commit();
+            return ["cmid" => (int)$cm->id, "quizid" => (int)$quiz->id,
+                "questionid" => $questionid, "slotid" => $slotid,
+                "pinned_version" => $a["version"] ?? null, "added" => true];
+        } catch (\\Throwable $exception) {
+            $transaction->rollback($exception);
         }
-        quiz_compat::recompute_sumgrades((int)$quiz->id);
-        return ["cmid" => (int)$cm->id, "quizid" => (int)$quiz->id,
-            "questionid" => $questionid, "added" => true];
     }
 }

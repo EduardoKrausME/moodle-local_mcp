@@ -138,6 +138,7 @@ abstract class activity_create_base extends base_tool {
                 'sectionnum' => ['type' => 'integer', 'minimum' => 0],
                 'name' => ['type' => 'string', 'minLength' => 1],
                 'intro' => ['type' => 'string', 'description' => 'Sanitized HTML activity description.'],
+                "visible" => ["type" => "boolean", "description" => "Create the activity with explicit visibility."],
                 'showdescription' => ['type' => 'boolean', 'default' => true,
                     'description' => 'Display the description on the course page.'],
             ] + $this->extra_properties();
@@ -176,7 +177,9 @@ abstract class activity_create_base extends base_tool {
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
         $this->check_module_capability($arguments, $identity);
+        $visibility = $this->requested_visibility($arguments, $identity);
         return [
+            "visible" => $visibility,
             'operation' => $this->get_name(),
             'courseid' => (int)$arguments['courseid'],
             'sectionnum' => (int)$arguments['sectionnum'],
@@ -198,6 +201,23 @@ abstract class activity_create_base extends base_tool {
      * @return void
      * @throws coding_exception
      * @throws api_exception
+     */
+    private function requested_visibility(array $arguments, authenticated_identity $identity): ?bool {
+        if (!array_key_exists("visible", $arguments)) {
+            return null;
+        }
+        if (!has_capability("moodle/course:activityvisibility",
+                $this->resolve_context($arguments), $identity->userid)) {
+            throw new api_exception("permission_denied", 403);
+        }
+        return (bool)$arguments["visible"];
+    }
+
+    /**
+     * Verify module creation permissions.
+     *
+     * @param array $arguments Input data.
+     * @param authenticated_identity $identity Acting user.
      */
     private function check_module_capability(array $arguments, authenticated_identity $identity): void {
         $module = $this->module_name();
@@ -224,9 +244,13 @@ abstract class activity_create_base extends base_tool {
         require_once($CFG->dirroot . '/course/modlib.php');
         $course = get_course((int)$arguments['courseid']);
         $this->check_module_capability($arguments, $identity);
+        $visibility = $this->requested_visibility($arguments, $identity);
         [$module, $context, $section, $cm, $info] = prepare_new_moduleinfo_data(
             $course, $this->module_name(), (int)$arguments['sectionnum']
         );
+        if ($visibility !== null) {
+            $info->visible = (int)$visibility;
+        }
         $info->name = clean_param($arguments['name'] ?? '', PARAM_TEXT);
         $info->intro = clean_text($arguments['intro'] ?? '', FORMAT_HTML);
         $info->introformat = FORMAT_HTML;
@@ -244,6 +268,7 @@ abstract class activity_create_base extends base_tool {
             $info->introeditor["format"] = FORMAT_HTML;
         }
         $result = add_moduleinfo($info, $course);
+        $createdcm = get_coursemodule_from_id($this->module_name(), $result->coursemodule, 0, false, MUST_EXIST);
         $moduleurl = $this->module_name() === 'label'
             ? new moodle_url('/course/view.php', ['id' => $course->id])
             : new moodle_url('/mod/' . $this->module_name() . '/view.php', [
@@ -253,6 +278,7 @@ abstract class activity_create_base extends base_tool {
             $moduleurl->set_anchor('module-' . $result->coursemodule);
         }
         return [
+            "visible" => (bool)$createdcm->visible,
             'cmid' => (int)$result->coursemodule,
             'instanceid' => (int)$result->instance,
             'courseid' => (int)$course->id,

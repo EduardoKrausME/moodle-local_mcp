@@ -55,6 +55,12 @@ final class create_activity extends activity_create_base {
             'attempts' => ['type' => 'integer', 'minimum' => 0],
             'grade' => ['type' => 'number', 'minimum' => 0],
             'questionsperpage' => ['type' => 'integer', 'minimum' => 1],
+            "shuffleanswers" => ["type" => "boolean"],
+            "shufflequestions" => ["type" => "boolean"],
+            "preferredbehaviour" => ["type" => "string", "enum" => ["deferredfeedback", "immediatefeedback", "interactive"]],
+            "overallfeedback" => ["type" => "string", "maxLength" => 30000,
+                "description" => "Single overall feedback text, independent of the grade."],
+            "review" => self::review_schema(),
         ];
     }
 
@@ -79,7 +85,35 @@ final class create_activity extends activity_create_base {
         $info->attempts = (int)($a['attempts'] ?? 0);
         $info->grade = (float)($a['grade'] ?? $CFG->gradepointdefault);
         $info->questionsperpage = (int)($a['questionsperpage'] ?? 1);
-        $info->preferredbehaviour = 'deferredfeedback';
+        $info->preferredbehaviour = $a["preferredbehaviour"] ?? "deferredfeedback";
+        if (array_key_exists("shuffleanswers", $a)) {
+            $info->shuffleanswers = (int)$a["shuffleanswers"];
+        }
+        $periods = self::review_periods();
+        foreach (($a["review"] ?? []) as $period => $options) {
+            foreach ((array)$options as $field => $enabled) {
+                $property = $field . $periods[$period];
+                $info->$property = (int)$enabled;
+            }
+        }
+        if (isset($a["review"]["during"]["attempt"]) && !$a["review"]["during"]["attempt"]) {
+            throw new api_exception("invalid_params", 400, "Attempt review during the attempt cannot be disabled.");
+        }
+        if (!empty($a["review"]["during"]["overallfeedback"])) {
+            throw new api_exception("invalid_params", 400, "Overall feedback cannot be shown during an attempt.");
+        }
+        if ($info->preferredbehaviour === "deferredfeedback") {
+            foreach (["correctness", "marks", "specificfeedback", "generalfeedback", "rightanswer"] as $field) {
+                if (!empty($a["review"]["during"][$field])) {
+                    throw new api_exception("invalid_params", 400, "Deferred feedback is unavailable during the attempt.");
+                }
+            }
+        }
+        if (array_key_exists("overallfeedback", $a)) {
+            $info->feedbacktext = [["text" => clean_text($a["overallfeedback"], FORMAT_HTML),
+                "format" => FORMAT_HTML, "itemid" => 0]];
+            $info->feedbackboundaries = [];
+        }
         $info->grademethod = QUIZ_GRADEHIGHEST;
         $info->navmethod = 'free';
         $info->overduehandling = 'autosubmit';
@@ -90,5 +124,88 @@ final class create_activity extends activity_create_base {
         $info->delay1 = 0;
         $info->delay2 = 0;
         $info->showuserpicture = 0;
+    }
+
+    /**
+     * Review periods mapped to native quiz form field suffixes.
+     *
+     * @return array
+     */
+    private static function review_periods(): array {
+        return ["during" => "during", "immediately_after" => "immediately",
+            "later_while_open" => "open", "after_close" => "closed"];
+    }
+
+    /**
+     * Structured review options supported by the quiz form.
+     *
+     * @return array
+     */
+    private static function review_schema(): array {
+        $fields = [];
+        foreach (["attempt", "correctness", "marks", "specificfeedback", "generalfeedback",
+                "rightanswer", "overallfeedback"] as $field) {
+            $fields[$field] = ["type" => "boolean"];
+        }
+        $periods = [];
+        foreach (self::review_periods() as $period => $suffix) {
+            $periods[$period] = ["type" => "object", "properties" => $fields, "additionalProperties" => false];
+        }
+        return ["type" => "object", "properties" => $periods, "additionalProperties" => false];
+    }
+
+    /**
+     * Validate the same module options as execution without preparing draft files.
+     *
+     * @param array $arguments Input data.
+     * @param authenticated_identity $identity Acting user.
+     * @return array
+     */
+    public function preview(array $arguments, authenticated_identity $identity): array {
+        global $DB;
+        $preview = parent::preview($arguments, $identity);
+        $section = $DB->get_record("course_sections", [
+            "course" => (int)$arguments["courseid"], "section" => (int)$arguments["sectionnum"],
+        ], "*", MUST_EXIST);
+        $info = new stdClass();
+        $this->configure($info, $arguments, $identity);
+        $preview["visible"] = $preview["visible"] ?? (bool)$section->visible;
+        $preview["settings"] = (array)$info;
+        $preview["settings"]["shufflequestions"] = (bool)($arguments["shufflequestions"] ?? false);
+        $preview["intro"] = clean_text($arguments["intro"] ?? "", FORMAT_HTML);
+        $preview["gradebook_item_expected"] = $info->grade > 0;
+        return $preview;
+    }
+
+    /**
+     * Create the quiz and apply its initial internal section shuffle setting.
+     *
+     * @param array $arguments Input data.
+     * @param authenticated_identity $identity Acting user.
+     * @return array
+     */
+    public function execute(array $arguments, authenticated_identity $identity): array {
+        global $DB;
+        $this->preview($arguments, $identity);
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            $result = parent::execute($arguments, $identity);
+            if (array_key_exists("shufflequestions", $arguments)) {
+                $section = $DB->get_record("quiz_sections", [
+                    "quizid" => $result["instanceid"], "firstslot" => 1,
+                ], "*", MUST_EXIST);
+                $structure = \\mcptool_quiz\\quiz_compat::structure($result["instanceid"]);
+                $structure->set_section_shuffle($section->id, (bool)$arguments["shufflequestions"]);
+            }
+            $result["gradebook_item_count"] = $DB->count_records("grade_items", [
+                "courseid" => $result["courseid"], "itemmodule" => "quiz",
+                "iteminstance" => $result["instanceid"], "itemtype" => "mod",
+            ]);
+            $result["shufflequestions"] = (bool)($arguments["shufflequestions"] ?? false);
+            $transaction->allow_commit();
+            return $result;
+        } catch (\\Throwable $exception) {
+            $transaction->rollback($exception);
+        }
     }
 }

@@ -30,6 +30,8 @@ use local_mcp\security\authenticated_identity;
 
 /**
  * @covers \mcptool_quiz\provider
+ * @covers \mcptool_quiz\write\create_activity
+ * @covers \local_mcp\write\tool\activity_create_base
  * @covers \mcptool_quiz\quiz_service
  * @covers \mcptool_quiz\attempt_service
  * @covers \mcptool_quiz\regrade_service
@@ -145,5 +147,47 @@ final class quiz_tools_test extends advanced_testcase {
         $this->assertEquals(900, $new->timelimit);
         $this->assertSame($old->grademethod, $new->grademethod);
         $this->assertSame($old->preferredbehaviour, $new->preferredbehaviour);
+    }
+
+    /**
+     * Creation preview and execution agree on hidden, ungraded quizzes.
+     */
+    public function test_hidden_ungraded_quiz_creation(): void {
+        global $DB, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $tool = new \\mcptool_quiz\\write\\create_activity();
+        $args = ["courseid" => $course->id, "sectionnum" => 0, "name" => "Hidden formative quiz",
+            "visible" => false, "grade" => 0, "shuffleanswers" => true, "shufflequestions" => true];
+        $before = $DB->count_records("quiz", ["course" => $course->id]);
+        $preview = $tool->preview($args, $identity);
+        $this->assertFalse($preview["visible"]);
+        $this->assertFalse($preview["gradebook_item_expected"]);
+        $this->assertSame($before, $DB->count_records("quiz", ["course" => $course->id]));
+        $result = $tool->execute($args, $identity);
+        $this->assertFalse($result["visible"]);
+        $this->assertSame(0, $result["gradebook_item_count"]);
+        $quiz = $DB->get_record("quiz", ["id" => $result["instanceid"]], "*", MUST_EXIST);
+        $this->assertEquals(0, $quiz->grade);
+        $this->assertEquals(1, $quiz->shuffleanswers);
+        $this->assertEquals(1, $DB->get_field("quiz_sections", "shufflequestions",
+            ["quizid" => $quiz->id, "firstslot" => 1]));
+    }
+
+    /**
+     * Invalid dates are rejected before any quiz is created.
+     */
+    public function test_create_preview_rejects_invalid_dates(): void {
+        global $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $tool = new \\mcptool_quiz\\write\\create_activity();
+        $this->expectException(api_exception::class);
+        $tool->preview(["courseid" => $course->id, "sectionnum" => 0, "name" => "Invalid dates",
+            "timeopen" => 200, "timeclose" => 100], $identity);
     }
 }

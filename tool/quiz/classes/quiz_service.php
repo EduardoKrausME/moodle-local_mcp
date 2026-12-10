@@ -102,7 +102,7 @@ final class quiz_service {
     /**
      * Re-read the persisted quiz slot layout for optimistic concurrency checks.
      */
-    private static function layout_hash(int $quizid): string {
+    public static function layout_hash(int $quizid): string {
         global $DB;
         $slots = $DB->get_records("quiz_slots", ["quizid" => $quizid], "slot ASC",
             "id,slot,page,maxmark");
@@ -111,13 +111,24 @@ final class quiz_service {
             $parts[] = [(int)$slot->id, (int)$slot->slot, (int)$slot->page,
                 (float)$slot->maxmark];
         }
-        return hash("sha256", json_encode($parts));
+        $sections = $DB->get_records("quiz_sections", ["quizid" => $quizid], "firstslot ASC",
+            "id,firstslot,shufflequestions");
+        $references = [];
+        if ($DB->get_manager()->table_exists("question_references")) {
+            foreach ($slots as $slot) {
+                $ref = $DB->get_record("question_references", [
+                    "component" => "mod_quiz", "questionarea" => "slot", "itemid" => $slot->id,
+                ], "id,questionbankentryid,version");
+                $references[] = $ref ?: null;
+            }
+        }
+        return hash("sha256", json_encode([$parts, array_values($sections), $references]));
     }
 
     /**
      * Reject stale or mismatched slot layout snapshots.
      */
-    private static function verify_layout(int $quizid, string $expected): void {
+    public static function verify_layout(int $quizid, string $expected): void {
         if (!hash_equals(self::layout_hash($quizid), $expected)) {
             throw new api_exception("quiz_layout_changed", 409);
         }
@@ -136,6 +147,14 @@ final class quiz_service {
                 $before[$field] = $quiz->{$field};
                 $after[$field] = $a[$field];
             }
+        }
+        if (!$after) {
+            throw new api_exception("no_quiz_changes", 400);
+        }
+        $open = (int)($after["timeopen"] ?? $quiz->timeopen);
+        $close = (int)($after["timeclose"] ?? $quiz->timeclose);
+        if ($open && $close && $close <= $open) {
+            throw new api_exception("invalid_quiz_dates", 400);
         }
         return ["cmid" => (int)$a["cmid"], "before" => $before, "after" => $after];
     }

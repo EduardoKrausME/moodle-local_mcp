@@ -66,6 +66,8 @@ final class versioned_question_usage_service {
         }
         return ["cmid" => (int)$a["cmid"], "slotid" => (int)$slot->id,
             "questionbankentryid" => (int)$ref->questionbankentryid,
+            "version_policy" => $ref->version === null ? "latest" : "fixed",
+            "pinned_version" => $ref->version === null ? null : (int)$ref->version,
             "versions" => $rows, "version_limit" => 50];
     }
 
