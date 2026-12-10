@@ -24,22 +24,31 @@
 
 use local_mcp\oauth\authorization_service;
 use local_mcp\oauth\consent_presentation;
+use local_mcp\oauth\error_handler;
+use local_mcp\exception\api_exception;
 use local_mcp\security\transport;
 use local_mcp\security\user_access;
 
 // phpcs:disable moodle.Files.RequireLogin.Missing
-require_once(__DIR__ . '/../../../config.php');
+define("NO_DEBUG_DISPLAY", true);
+require_once(__DIR__ . "/../../../config.php");
 
-transport::require_secure();
+header("Cache-Control: no-store");
+header("Referrer-Policy: no-referrer");
 
-$clientid = required_param('client_id', PARAM_RAW_TRIMMED);
-$redirecturi = required_param('redirect_uri', PARAM_URL);
-$responsetype = required_param('response_type', PARAM_ALPHANUMEXT);
-$scopeparam = optional_param('scope', 'mcp:read', PARAM_RAW_TRIMMED);
-$state = required_param('state', PARAM_RAW_TRIMMED);
-$challenge = required_param('code_challenge', PARAM_RAW_TRIMMED);
-$method = required_param('code_challenge_method', PARAM_ALPHANUMEXT);
-$resource = required_param('resource', PARAM_URL);
+try {
+    transport::require_secure();
+    $clientid = required_param("client_id", PARAM_RAW_TRIMMED);
+    $redirecturi = required_param("redirect_uri", PARAM_URL);
+    $responsetype = required_param("response_type", PARAM_ALPHANUMEXT);
+    $scopeparam = optional_param("scope", "mcp:read", PARAM_RAW_TRIMMED);
+    $state = required_param("state", PARAM_RAW_TRIMMED);
+    $challenge = required_param("code_challenge", PARAM_RAW_TRIMMED);
+    $method = required_param("code_challenge_method", PARAM_ALPHANUMEXT);
+    $resource = required_param("resource", PARAM_URL);
+} catch (\Throwable $e) {
+    error_handler::browser($e);
+}
 
 $returnurl = new moodle_url('/local/mcp/oauth/authorize.php', [
     'client_id' => $clientid,
@@ -87,22 +96,28 @@ try {
         'code_challenge_method' => $method,
         'resource' => $resource,
     ]);
-} catch (Throwable $e) {
-    throw new moodle_exception('invalidrequest', 'error');
+} catch (\Throwable $e) {
+    error_handler::browser($e);
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    require_sesskey();
-    $decision = required_param('decision', PARAM_ALPHA);
-    if ($decision === 'cancel') {
-        redirect(new moodle_url($redirecturi, ['error' => 'access_denied', 'state' => $state]));
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
+    try {
+        require_sesskey();
+        $decision = required_param("decision", PARAM_ALPHA);
+        if ($decision !== "cancel" && $decision !== "authorize") {
+            throw new api_exception("invalid_request", 400);
+        }
+        if ($decision === "authorize") {
+            $code = authorization_service::issue_code(
+                $client, $USER->id, $redirecturi, $scopes, $challenge, $resource);
+        }
+    } catch (\Throwable $e) {
+        error_handler::browser($e);
     }
-    if ($decision !== 'authorize') {
-        throw new moodle_exception('invalidrequest', 'error');
+    if ($decision === "cancel") {
+        redirect(new moodle_url($redirecturi, ["error" => "access_denied", "state" => $state]));
     }
-    $code = authorization_service::issue_code(
-        $client, $USER->id, $redirecturi, $scopes, $challenge, $resource);
-    redirect(new moodle_url($redirecturi, ['code' => $code, 'state' => $state]));
+    redirect(new moodle_url($redirecturi, ["code" => $code, "state" => $state]));
 }
 
 $consentdetails = consent_presentation::details($client, $redirecturi);

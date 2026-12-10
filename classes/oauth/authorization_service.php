@@ -45,11 +45,12 @@ final class authorization_service {
                 throw new api_exception('invalid_request', 400);
             }
         }
-        if ($params['response_type'] !== 'code' || $params['code_challenge_method'] !== 'S256') {
-            throw new api_exception('unsupported_response_type', 400);
+        if ($params["response_type"] !== "code") {
+            throw new api_exception("unsupported_response_type", 400);
         }
-        if (!preg_match('/^[A-Za-z0-9\-._~]{43,128}$/', $params['code_challenge'])) {
-            throw new api_exception('invalid_code_challenge', 400);
+        if ($params["code_challenge_method"] !== "S256" ||
+                !preg_match("/^[A-Za-z0-9._~-]{43,128}$/D", $params["code_challenge"])) {
+            throw new api_exception("invalid_code_challenge", 400);
         }
         resource::validate($params['resource']);
         $client = client_service::by_clientid($params['client_id']);

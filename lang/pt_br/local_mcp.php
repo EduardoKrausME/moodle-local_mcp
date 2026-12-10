@@ -24,6 +24,13 @@
 
 defined('MOODLE_INTERNAL') || die;
 
+$string['apierror_invalid_client'] = 'O cliente OAuth não está registrado ou está indisponível. Reconecte o aplicativo ao Moodle.';
+$string['apierror_invalid_code_challenge'] = 'O desafio PKCE ou seu método é inválido. Reinicie a autorização usando S256.';
+$string['apierror_invalid_scope'] = 'Os escopos OAuth solicitados não são aceitos. Solicite mcp:read ou mcp:write.';
+$string['apierror_rate_limit_exceeded'] = 'Muitas solicitações OAuth. Aguarde antes de tentar novamente.';
+$string['apierror_server_error'] = 'O servidor OAuth não conseguiu concluir a solicitação. Informe a referência de diagnóstico ao administrador do Moodle.';
+$string['apierror_unsupported_grant_type'] = 'O tipo de concessão OAuth não é aceito.';
+$string['apierror_unsupported_response_type'] = 'O tipo de resposta OAuth não é aceito. Utilize o fluxo de código de autorização.';
 $string['audit'] = 'Auditoria';
 $string['auditclient'] = 'Cliente OAuth';
 $string['auditconfirmed'] = 'Confirmado';
@@ -217,6 +224,9 @@ $string['oauthconsentsecuritybody'] = 'Esta conexão não pode ultrapassar as pe
 $string['oauthconsentsecuritytitle'] = 'Suas permissões do Moodle continuam valendo';
 $string['oauthconsenttitle'] = 'Autorizar uma nova conexão';
 $string['oauthconsentwritesummary'] = 'Permitir que o ChatGPT, Claude ou outro aplicativo conectado via MCP crie, edite ou exclua dados por meio das ferramentas de escrita disponíveis à sua conta, com confirmação.';
+$string['oautherror_invalid_target'] = 'A URI do recurso OAuth não corresponde ao endpoint MCP deste Moodle. Confira a URL configurada do servidor.';
+$string['oautherrorbody'] = '{$a->message} (Erro: {$a->error}; referência: {$a->reference})';
+$string['oautherrortitle'] = 'Falha na autorização OAuth';
 $string['pluginname'] = 'Moodle MCP';
 $string['privacy:metadata:local_mcp_access_token'] = 'Armazena identificadores de tokens de acesso OAuth, vínculos com usuários, escopos, horários de uso e endereços IP.';
 $string['privacy:metadata:local_mcp_audit'] = 'Armazena metadados de segurança e operações das atividades MCP.';

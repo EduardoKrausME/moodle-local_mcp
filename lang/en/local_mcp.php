@@ -24,6 +24,13 @@
 
 defined('MOODLE_INTERNAL') || die;
 
+$string['apierror_invalid_client'] = 'The OAuth client is not registered or is unavailable. Reconnect the application to Moodle.';
+$string['apierror_invalid_code_challenge'] = 'The PKCE challenge or method is invalid. Restart authorization using S256.';
+$string['apierror_invalid_scope'] = 'The requested OAuth scopes are not supported. Request mcp:read or mcp:write.';
+$string['apierror_rate_limit_exceeded'] = 'Too many OAuth requests. Wait before retrying.';
+$string['apierror_server_error'] = 'The OAuth server could not complete the request. Contact the Moodle administrator with the diagnostic reference.';
+$string['apierror_unsupported_grant_type'] = 'The OAuth grant type is not supported.';
+$string['apierror_unsupported_response_type'] = 'The OAuth response type is not supported. Use the authorization code flow.';
 $string['audit'] = 'Audit';
 $string['auditclient'] = 'OAuth client';
 $string['auditconfirmed'] = 'Confirmed';
@@ -217,6 +224,9 @@ $string['oauthconsentsecuritybody'] = 'This connection cannot exceed the permiss
 $string['oauthconsentsecuritytitle'] = 'Your Moodle permissions still apply';
 $string['oauthconsenttitle'] = 'Authorize a new connection';
 $string['oauthconsentwritesummary'] = 'Allow ChatGPT, Claude or another application connected through MCP to create, edit or delete data with the write tools available to your account, subject to confirmation.';
+$string['oautherror_invalid_target'] = 'The OAuth resource URI does not match this Moodle MCP endpoint. Check the configured server URL.';
+$string['oautherrorbody'] = '{$a->message} (Error: {$a->error}; reference: {$a->reference})';
+$string['oautherrortitle'] = 'OAuth authorization failed';
 $string['pluginname'] = 'Moodle MCP';
 $string['privacy:metadata:local_mcp_access_token'] = 'Stores OAuth access token identifiers, user associations, scopes, use times and IP addresses.';
 $string['privacy:metadata:local_mcp_audit'] = 'Stores security and operation metadata for MCP activity.';

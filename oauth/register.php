@@ -24,6 +24,7 @@
 
 use local_mcp\exception\api_exception;
 use local_mcp\oauth\client_service;
+use local_mcp\oauth\error_handler;
 use local_mcp\protocol\http;
 use local_mcp\security\rate_limiter;
 use local_mcp\security\transport;
@@ -32,23 +33,17 @@ use local_mcp\security\transport;
 define('NO_DEBUG_DISPLAY', true);
 require_once(__DIR__ . '/../../../config.php');
 
-transport::require_secure();
-
 try {
+    transport::require_secure();
+    if ($_SERVER["REQUEST_METHOD"] !== "POST") {
+        throw new api_exception("invalid_request", 405);
+    }
     rate_limiter::check('oauth_register', getremoteaddr(),
         (int)get_config('local_mcp', 'rateoauth') ?: rate_limiter::DEFAULT_OAUTH_PER_MINUTE);
     $data = http::request_json();
 
-    $granttypes = $data['grant_types'] ?? ['authorization_code', 'refresh_token'];
-    $responsetypes = $data['response_types'] ?? ['code'];
-    $authmethod = $data['token_endpoint_auth_method'] ?? 'none';
-    if (array_diff($granttypes, ['authorization_code', 'refresh_token'])
-        || array_diff($responsetypes, ['code']) || $authmethod !== 'none') {
-        throw new api_exception('invalid_client_metadata', 400);
-    }
-
     $result = client_service::register_public($data);
     http::json($result, 201);
-} catch (Throwable $e) {
-    http::error($e);
+} catch (\Throwable $e) {
+    error_handler::json($e, "register");
 }

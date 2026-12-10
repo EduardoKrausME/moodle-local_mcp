@@ -39,7 +39,11 @@ final class client_service {
      */
     public static function by_clientid(string $clientid): stdClass {
         global $DB;
-        $client = $DB->get_record('local_mcp_oauth_client', ['clientid' => $clientid, 'enabled' => 1], '*', MUST_EXIST);
+        $client = $DB->get_record("local_mcp_oauth_client", ["clientid" => $clientid, "enabled" => 1]);
+        if (!$client) {
+            // Do not distinguish an unknown client from a disabled client.
+            throw new api_exception("invalid_client", 400);
+        }
         return $client;
     }
 
@@ -101,6 +105,25 @@ final class client_service {
     }
 
     /**
+     * Validate a registration metadata list before comparing its members.
+     *
+     * @param mixed $values Submitted metadata.
+     * @param array $allowed Supported values.
+     * @return bool
+     */
+    private static function valid_metadata_list($values, array $allowed): bool {
+        if (!is_array($values) || array_values($values) !== $values) {
+            return false;
+        }
+        foreach ($values as $value) {
+            if (!is_string($value) || !in_array($value, $allowed, true)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Method register_public.
      *
      * @param array $metadata Parameter metadata.
@@ -108,9 +131,27 @@ final class client_service {
      */
     public static function register_public(array $metadata): array {
         global $DB;
-        $uris = array_values(array_unique($metadata['redirect_uris'] ?? []));
-        if (!$uris) {
-            throw new api_exception('invalid_client_metadata', 400);
+        $uris = $metadata["redirect_uris"] ?? [];
+        if (!is_array($uris) || !$uris || array_values($uris) !== $uris) {
+            throw new api_exception("invalid_client_metadata", 400);
+        }
+        foreach ($uris as $uri) {
+            if (!is_string($uri)) {
+                throw new api_exception("invalid_client_metadata", 400);
+            }
+        }
+        $uris = array_values(array_unique($uris));
+        foreach (["client_name", "client_uri"] as $field) {
+            if (array_key_exists($field, $metadata) && !is_string($metadata[$field])) {
+                throw new api_exception("invalid_client_metadata", 400);
+            }
+        }
+        $granttypes = $metadata["grant_types"] ?? ["authorization_code", "refresh_token"];
+        $responsetypes = $metadata["response_types"] ?? ["code"];
+        $authmethod = $metadata["token_endpoint_auth_method"] ?? "none";
+        if (!self::valid_metadata_list($granttypes, ["authorization_code", "refresh_token"]) ||
+                !self::valid_metadata_list($responsetypes, ["code"]) || $authmethod !== "none") {
+            throw new api_exception("invalid_client_metadata", 400);
         }
         foreach ($uris as $uri) {
             if (!filter_var($uri, FILTER_VALIDATE_URL)) {

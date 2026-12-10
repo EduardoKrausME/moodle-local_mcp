@@ -24,6 +24,7 @@
 
 use local_mcp\exception\api_exception;
 use local_mcp\oauth\token_service;
+use local_mcp\oauth\error_handler;
 use local_mcp\protocol\http;
 use local_mcp\security\rate_limiter;
 use local_mcp\security\transport;
@@ -32,9 +33,8 @@ use local_mcp\security\transport;
 define('NO_DEBUG_DISPLAY', true);
 require_once(__DIR__ . '/../../../config.php');
 
-transport::require_secure();
-
 try {
+    transport::require_secure();
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         throw new api_exception('invalid_request', 405);
     }
@@ -63,6 +63,6 @@ try {
         }
     }
     http::json($result);
-} catch (Throwable $e) {
-    http::error($e);
+} catch (\Throwable $e) {
+    error_handler::json($e, "token");
 }
