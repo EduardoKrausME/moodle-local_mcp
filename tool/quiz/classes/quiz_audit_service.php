@@ -84,12 +84,44 @@ final class quiz_audit_service {
                 $quiz, ["specificfeedback", "generalfeedback", "overallfeedback"], "immediately_after"),
         ];
 
+        $facts["quiz.visible"] = (bool)$cm->visible;
+        $facts["quiz.completion"] = (int)$cm->completion;
+        $facts["quiz.gradebook_item_count"] = $DB->count_records("grade_items", [
+            "courseid" => $course->id, "itemtype" => "mod", "itemmodule" => "quiz", "iteminstance" => $quiz->id,
+        ]);
+        $facts["quiz.overallfeedback_count"] = $DB->count_records("quiz_feedback", ["quizid" => $quiz->id]);
+        $sections = $DB->get_records("quiz_sections", ["quizid" => $quiz->id], "firstslot ASC");
+        $facts["quiz.shufflequestions"] = count($sections) > 0;
+        foreach ($sections as $section) {
+            $facts["quiz.shufflequestions"] = $facts["quiz.shufflequestions"] && (bool)$section->shufflequestions;
+        }
+        $facts["quiz.all_questions_version_pinned"] = null;
+        if ($DB->get_manager()->table_exists("question_references")) {
+            $facts["quiz.all_questions_version_pinned"] = count($slots) > 0;
+            foreach ($slots as $slot) {
+                $reference = $DB->get_record("question_references", [
+                    "component" => "mod_quiz", "questionarea" => "slot", "itemid" => $slot->id,
+                ], "id,version");
+                if (!$reference || $reference->version === null) {
+                    $facts["quiz.all_questions_version_pinned"] = false;
+                    break;
+                }
+            }
+        }
+        foreach (["during", "immediately_after", "later_while_open", "after_close"] as $period) {
+            foreach (["attempt", "correctness", "maxmarks", "marks", "specificfeedback", "generalfeedback",
+                    "rightanswer", "overallfeedback"] as $field) {
+                $facts["quiz.review_" . $field . "_" . $period] = self::review_enabled($quiz, [$field], $period);
+            }
+        }
+
         ksort($facts);
         $hashpayload = [
             "cmid" => (int)$cm->id,
             "quizid" => (int)$quiz->id,
             "courseid" => (int)$course->id,
             "facts" => $facts,
+            "layout_sha256" => quiz_service::layout_hash((int)$quiz->id),
         ];
         $encoded = json_encode($hashpayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
@@ -101,12 +133,19 @@ final class quiz_audit_service {
             "state_sha256" => hash("sha256", $encoded),
             "facts" => $facts,
             "read_only" => true,
+            "layout_sha256" => $hashpayload["layout_sha256"],
             "sources" => [
                 "quiz.*" => "quiz",
                 "quiz.question_count" => "quiz_slots",
                 "quiz.has_attempts" => "quiz_attempts (preview = 0)",
                 "quiz.has_overrides" => "quiz_overrides",
                 "quiz.review_*" => "quiz review bitmasks",
+                "quiz.visible" => "course_modules",
+                "quiz.completion" => "course_modules",
+                "quiz.shufflequestions" => "quiz_sections",
+                "quiz.gradebook_item_count" => "grade_items",
+                "quiz.overallfeedback_count" => "quiz_feedback",
+                "quiz.all_questions_version_pinned" => "question_references",
             ],
         ];
     }

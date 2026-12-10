@@ -33,6 +33,7 @@ use local_mcp\security\authenticated_identity;
  * @covers \mcptool_quiz\write\create_activity
  * @covers \local_mcp\write\tool\activity_create_base
  * @covers \mcptool_quiz\quiz_service
+ * @covers \mcptool_quiz\quiz_audit_service
  * @covers \mcptool_quiz\attempt_service
  * @covers \mcptool_quiz\regrade_service
  * @covers \mcptool_quiz\question_usage_service
@@ -174,6 +175,10 @@ final class quiz_tools_test extends advanced_testcase {
         $this->assertEquals(1, $quiz->shuffleanswers);
         $this->assertEquals(1, $DB->get_field("quiz_sections", "shufflequestions",
             ["quizid" => $quiz->id, "firstslot" => 1]));
+        $facts = quiz_audit_service::snapshot($result["cmid"], $identity)["facts"];
+        $this->assertFalse($facts["quiz.visible"]);
+        $this->assertSame(0, $facts["quiz.gradebook_item_count"]);
+        $this->assertTrue($facts["quiz.shufflequestions"]);
     }
 
     /**

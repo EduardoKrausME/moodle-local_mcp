@@ -90,21 +90,23 @@ final class create_activity extends activity_create_base {
             $info->shuffleanswers = (int)$a["shuffleanswers"];
         }
         $periods = self::review_periods();
-        foreach (($a["review"] ?? []) as $period => $options) {
+        $review = (array)($a["review"] ?? []);
+        foreach ($review as $period => $options) {
+            $review[$period] = (array)$options;
             foreach ((array)$options as $field => $enabled) {
                 $property = $field . $periods[$period];
                 $info->$property = (int)$enabled;
             }
         }
-        if (isset($a["review"]["during"]["attempt"]) && !$a["review"]["during"]["attempt"]) {
+        if (isset($review["during"]["attempt"]) && !$review["during"]["attempt"]) {
             throw new api_exception("invalid_params", 400, "Attempt review during the attempt cannot be disabled.");
         }
-        if (!empty($a["review"]["during"]["overallfeedback"])) {
+        if (!empty($review["during"]["overallfeedback"])) {
             throw new api_exception("invalid_params", 400, "Overall feedback cannot be shown during an attempt.");
         }
         if ($info->preferredbehaviour === "deferredfeedback") {
             foreach (["correctness", "marks", "specificfeedback", "generalfeedback", "rightanswer"] as $field) {
-                if (!empty($a["review"]["during"][$field])) {
+                if (!empty($review["during"][$field])) {
                     throw new api_exception("invalid_params", 400, "Deferred feedback is unavailable during the attempt.");
                 }
             }
@@ -172,6 +174,15 @@ final class create_activity extends activity_create_base {
         $preview["visible"] = $preview["visible"] ?? (bool)$section->visible;
         $preview["settings"] = (array)$info;
         $preview["settings"]["shufflequestions"] = (bool)($arguments["shufflequestions"] ?? false);
+        $preview["settings"]["review"] = [];
+        foreach (self::review_periods() as $period => $suffix) {
+            foreach (["attempt", "correctness", "marks", "specificfeedback", "generalfeedback",
+                    "rightanswer", "overallfeedback"] as $field) {
+                $property = $field . $suffix;
+                $preview["settings"]["review"][$period][$field] = $period === "during" && $field === "attempt"
+                    ? true : !empty($info->$property);
+            }
+        }
         $preview["intro"] = clean_text($arguments["intro"] ?? "", FORMAT_HTML);
         $preview["gradebook_item_expected"] = $info->grade > 0;
         return $preview;
@@ -201,6 +212,10 @@ final class create_activity extends activity_create_base {
                 "courseid" => $result["courseid"], "itemmodule" => "quiz",
                 "iteminstance" => $result["instanceid"], "itemtype" => "mod",
             ]);
+            if (isset($arguments["grade"]) && (float)$arguments["grade"] === 0.0 &&
+                    $result["gradebook_item_count"] !== 0) {
+                throw new api_exception("invalid_params", 409, "Unexpected gradebook item for a zero-grade quiz.");
+            }
             $result["shufflequestions"] = (bool)($arguments["shufflequestions"] ?? false);
             $transaction->allow_commit();
             return $result;

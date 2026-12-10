@@ -197,6 +197,14 @@ final class quiz_validation_service {
         if (strpos($fact, "quiz.review_") === 0) {
             return "quiz review option bitmasks";
         }
-        return "quiz";
+        $sources = [
+            "quiz.visible" => "course_modules",
+            "quiz.completion" => "course_modules",
+            "quiz.shufflequestions" => "quiz_sections",
+            "quiz.gradebook_item_count" => "grade_items",
+            "quiz.overallfeedback_count" => "quiz_feedback",
+            "quiz.all_questions_version_pinned" => "question_references",
+        ];
+        return $sources[$fact] ?? "quiz";
     }
 }
