@@ -139,68 +139,115 @@ final class quiz_service {
      */
     public static function update_preview(array $a, authenticated_identity $identity): array {
         [$quiz] = self::target((int)$a["cmid"], $identity, "mod/quiz:manage");
-        $fields = ["name", "intro", "timeopen", "timeclose", "timelimit", "attempts"];
+        $changes = self::update_changes($quiz, $a);
         $before = [];
-        $after = [];
-        foreach ($fields as $field) {
+        foreach ($changes as $field => $value) {
+            $before[$field] = $quiz->$field;
+        }
+        return ["cmid" => (int)$a["cmid"], "before" => $before, "after" => $changes,
+            "settings_sha256" => self::settings_hash($quiz)];
+    }
+
+    /**
+     * Capture the settings relevant to a quiz update, including the persisted feedback.
+     *
+     * @param object $quiz Quiz record.
+     * @return string
+     */
+    private static function settings_hash(object $quiz): string {
+        global $DB;
+        $feedback = $DB->get_records("quiz_feedback", ["quizid" => $quiz->id], "id ASC");
+        $fields = (array)$quiz;
+        ksort($fields);
+        return hash("sha256", json_encode([$fields, array_values($feedback), self::layout_hash((int)$quiz->id)]));
+    }
+
+    /**
+     * Compute and validate the same effective changes for preview and execution.
+     *
+     * @param object $quiz Existing quiz.
+     * @param array $a Requested changes.
+     * @return array
+     */
+    private static function update_changes(object $quiz, array $a): array {
+        global $CFG;
+        require_once($CFG->dirroot . "/mod/quiz/locallib.php");
+        if (isset($a["expected_settings_sha256"]) &&
+                !hash_equals(self::settings_hash($quiz), $a["expected_settings_sha256"])) {
+            throw new api_exception("quiz_layout_changed", 409);
+        }
+        $changes = [];
+        foreach (["name", "intro", "timeopen", "timeclose", "timelimit", "attempts"] as $field) {
             if (array_key_exists($field, $a)) {
-                $before[$field] = $quiz->{$field};
-                $after[$field] = $a[$field];
+                $changes[$field] = $field === "name" ? clean_param($a[$field], PARAM_TEXT)
+                    : ($field === "intro" ? clean_text($a[$field], FORMAT_HTML) : (int)$a[$field]);
             }
         }
-        if (!$after) {
+        if (array_intersect(["preferredbehaviour", "shuffleanswers", "review"], array_keys($a))) {
+            if (quiz_has_attempts($quiz->id)) {
+                throw new api_exception("quiz_has_attempts", 409);
+            }
+            if (array_key_exists("preferredbehaviour", $a)) {
+                $changes["preferredbehaviour"] = $a["preferredbehaviour"];
+            }
+            if (array_key_exists("shuffleanswers", $a)) {
+                $changes["shuffleanswers"] = (int)$a["shuffleanswers"];
+            }
+            if (array_key_exists("review", $a) || array_key_exists("preferredbehaviour", $a)) {
+                $review = quiz_review_service::normalize($a["review"] ?? [],
+                    $changes["preferredbehaviour"] ?? $quiz->preferredbehaviour, $quiz);
+                $changes += quiz_review_service::masks($review);
+            }
+        }
+        if (!$changes) {
             throw new api_exception("no_quiz_changes", 400);
         }
-        $open = (int)($after["timeopen"] ?? $quiz->timeopen);
-        $close = (int)($after["timeclose"] ?? $quiz->timeclose);
+        $open = (int)($changes["timeopen"] ?? $quiz->timeopen);
+        $close = (int)($changes["timeclose"] ?? $quiz->timeclose);
         if ($open && $close && $close <= $open) {
             throw new api_exception("invalid_quiz_dates", 400);
         }
-        return ["cmid" => (int)$a["cmid"], "before" => $before, "after" => $after];
+        return $changes;
     }
 
     /**
      * Update selected settings, preserving unrelated quiz and module configuration.
      *
+     * @param array $a Requested changes.
+     * @param authenticated_identity $identity Acting user.
      * @return array Updated fields.
      */
     public static function update(array $a, authenticated_identity $identity): array {
         global $DB, $CFG;
-        [$quiz, $cm, $context] = self::target((int)$a["cmid"], $identity, "mod/quiz:manage");
+        [$quiz, $cm] = self::target((int)$a["cmid"], $identity, "mod/quiz:manage");
         require_once($CFG->dirroot . "/mod/quiz/locallib.php");
         require_once($CFG->dirroot . "/mod/quiz/lib.php");
-        $fields = ["name", "intro", "timeopen", "timeclose", "timelimit", "attempts"];
-        $changes = (object)["id" => $quiz->id, "timemodified" => time()];
-        $changed = [];
-        foreach ($fields as $field) {
-            if (!array_key_exists($field, $a)) {
-                continue;
+        $changes = self::update_changes($quiz, $a);
+        $changed = array_keys($changes);
+        $record = (object)(["id" => $quiz->id, "timemodified" => time()] + $changes);
+        if (array_key_exists("intro", $changes)) {
+            $record->introformat = FORMAT_HTML;
+        }
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            $DB->update_record("quiz", $record);
+            $updated = $DB->get_record("quiz", ["id" => $quiz->id], "*", MUST_EXIST);
+            quiz_update_events($updated);
+            if (array_intersect($changed, ["timeopen", "timeclose", "timelimit"])) {
+                quiz_update_open_attempts(["quizid" => $quiz->id]);
             }
-            $changes->{$field} = $field === "name" ? clean_param($a[$field], PARAM_TEXT)
-                : ($field === "intro" ? clean_text($a[$field], FORMAT_HTML) : (int)$a[$field]);
-            $changed[] = $field;
+            if (array_intersect($changed, ["reviewmarks", "reviewmaxmarks", "timeclose", "name"])) {
+                quiz_grade_item_update($updated);
+            }
+            quiz_delete_previews($updated);
+            rebuild_course_cache($cm->course, true);
+            \core\event\course_module_updated::create_from_cm($cm)->trigger();
+            $transaction->allow_commit();
+            return ["updated" => true, "cmid" => (int)$cm->id, "fields" => $changed,
+                "settings_sha256" => self::settings_hash($updated)];
+        } catch (\Throwable $exception) {
+            $transaction->rollback($exception);
         }
-        if (!$changed) {
-            throw new api_exception("no_quiz_changes", 400);
-        }
-        if (in_array("intro", $changed, true)) {
-            $changes->introformat = FORMAT_HTML;
-        }
-        $open = (int)($changes->timeopen ?? $quiz->timeopen);
-        $close = (int)($changes->timeclose ?? $quiz->timeclose);
-        if ($open && $close && $close <= $open) {
-            throw new api_exception("invalid_quiz_dates", 400);
-        }
-        $DB->update_record("quiz", $changes);
-        $updated = $DB->get_record("quiz", ["id" => $quiz->id], "*", MUST_EXIST);
-        quiz_update_events($updated);
-        if (array_intersect($changed, ["timeopen", "timeclose", "timelimit"])) {
-            quiz_update_open_attempts(["quizid" => $quiz->id]);
-        }
-        quiz_delete_previews($updated);
-        rebuild_course_cache($cm->course, true);
-        \core\event\course_module_updated::create_from_cm($cm)->trigger();
-        return ["updated" => true, "cmid" => (int)$cm->id, "fields" => $changed];
     }
 
     /**

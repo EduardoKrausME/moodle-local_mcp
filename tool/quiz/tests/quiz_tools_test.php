@@ -34,6 +34,8 @@ use local_mcp\security\authenticated_identity;
  * @covers \local_mcp\write\tool\activity_create_base
  * @covers \mcptool_quiz\quiz_service
  * @covers \mcptool_quiz\quiz_audit_service
+ * @covers \mcptool_quiz\quiz_review_service
+ * @covers \mcptool_quiz\write\add_question
  * @covers \mcptool_quiz\attempt_service
  * @covers \mcptool_quiz\regrade_service
  * @covers \mcptool_quiz\question_usage_service
@@ -194,5 +196,73 @@ final class quiz_tools_test extends advanced_testcase {
         $this->expectException(api_exception::class);
         $tool->preview(["courseid" => $course->id, "sectionnum" => 0, "name" => "Invalid dates",
             "timeopen" => 200, "timeclose" => 100], $identity);
+    }
+
+    /**
+     * Explicit review values are persisted and partial updates preserve the other periods.
+     */
+    public function test_review_settings_round_trip(): void {
+        global $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $tool = new \mcptool_quiz\write\create_activity();
+        $result = $tool->execute(["courseid" => $course->id, "sectionnum" => 0, "name" => "Review quiz",
+            "visible" => false, "grade" => 0,
+            "review" => ["immediately_after" => ["attempt" => true, "generalfeedback" => true]]], $identity);
+        $facts = quiz_audit_service::snapshot($result["cmid"], $identity)["facts"];
+        $this->assertTrue($facts["quiz.review_attempt_immediately_after"]);
+        $this->assertTrue($facts["quiz.review_generalfeedback_immediately_after"]);
+        $this->assertFalse($facts["quiz.review_rightanswer_immediately_after"]);
+        $args = ["cmid" => $result["cmid"], "review" => ["immediately_after" => ["generalfeedback" => false]]];
+        $preview = quiz_service::update_preview($args, $identity);
+        $args["expected_settings_sha256"] = $preview["settings_sha256"];
+        quiz_service::update($args, $identity);
+        $facts = quiz_audit_service::snapshot($result["cmid"], $identity)["facts"];
+        $this->assertTrue($facts["quiz.review_attempt_immediately_after"]);
+        $this->assertFalse($facts["quiz.review_generalfeedback_immediately_after"]);
+        $this->assertSame(0, $facts["quiz.gradebook_item_count"]);
+    }
+
+    /**
+     * Pin a bank version and ensure adding the question does not create a grade item.
+     */
+    public function test_fixed_question_version_in_ungraded_quiz(): void {
+        global $DB, $USER;
+        if (!$DB->get_manager()->table_exists("question_references") ||
+                !method_exists(\mod_quiz\structure::class, "update_slot_version")) {
+            $this->markTestSkipped("Native slot version selection is unavailable.");
+        }
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $context = \context_course::instance($course->id);
+        $category = \local_mcp\question\bank_service::create_category([
+            "contextid" => $context->id, "parentid" => 0, "name" => "Fixed quiz versions",
+        ], $identity);
+        $question = \local_mcp\question\bank_service::save([
+            "categoryid" => $category["id"], "qtype" => "multichoice",
+            "name" => "Fixed question", "questiontext" => "<p>Question?</p>",
+            "answers" => [["text" => "Correct", "fraction" => 1], ["text" => "Incorrect", "fraction" => 0]],
+        ], $identity);
+        $quiz = (new \mcptool_quiz\write\create_activity())->execute([
+            "courseid" => $course->id, "sectionnum" => 0, "name" => "Fixed version quiz",
+            "visible" => false, "grade" => 0,
+        ], $identity);
+        $tool = new \mcptool_quiz\write\add_question();
+        $args = ["cmid" => $quiz["cmid"], "questionid" => $question["questionid"],
+            "version" => $question["version"]];
+        $preview = $tool->preview($args, $identity);
+        $args["expected_layout_sha256"] = $preview["layout_sha256"];
+        $result = $tool->execute($args, $identity);
+        $this->assertEquals($question["version"], $DB->get_field("question_references", "version", [
+            "component" => "mod_quiz", "questionarea" => "slot", "itemid" => $result["slotid"],
+        ]));
+        $facts = quiz_audit_service::snapshot($quiz["cmid"], $identity)["facts"];
+        $this->assertTrue($facts["quiz.all_questions_version_pinned"]);
+        $this->assertSame(0, $facts["quiz.gradebook_item_count"]);
+        $this->assertGreaterThan(0, $facts["quiz.sumgrades"]);
     }
 }

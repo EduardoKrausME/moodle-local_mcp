@@ -30,7 +30,7 @@ use local_mcp\security\authenticated_identity;
 use mcptool_quiz\quiz_service;
 
 /**
- * Update quiz name, instructions and timing without altering unrelated settings.
+ * Update quiz settings, including review and behaviour before real attempts, preserving unrelated settings.
  */
 final class update_activity extends \local_mcp\write\tool\base_tool {
     /**
@@ -75,7 +75,19 @@ final class update_activity extends \local_mcp\write\tool\base_tool {
      * @return array Return value.
      */
     public function get_input_schema(): array {
-        return $this->object_schema(["cmid" => ["type" => "integer", "minimum" => 1], "name" => ["type" => "string", "minLength" => 1, "maxLength" => 255], "intro" => ["type" => "string", "maxLength" => 30000], "timeopen" => ["type" => "integer", "minimum" => 0], "timeclose" => ["type" => "integer", "minimum" => 0], "timelimit" => ["type" => "integer", "minimum" => 0], "attempts" => ["type" => "integer", "minimum" => 0]], ["cmid"]);
+        return $this->object_schema([
+            "cmid" => ["type" => "integer", "minimum" => 1],
+            "name" => ["type" => "string", "minLength" => 1, "maxLength" => 255],
+            "intro" => ["type" => "string", "maxLength" => 30000],
+            "timeopen" => ["type" => "integer", "minimum" => 0],
+            "timeclose" => ["type" => "integer", "minimum" => 0],
+            "timelimit" => ["type" => "integer", "minimum" => 0],
+            "attempts" => ["type" => "integer", "minimum" => 0],
+            "preferredbehaviour" => ["type" => "string", "enum" => ["deferredfeedback", "immediatefeedback", "interactive"]],
+            "shuffleanswers" => ["type" => "boolean"],
+            "review" => \mcptool_quiz\quiz_review_service::schema(),
+            "expected_settings_sha256" => ["type" => "string", "pattern" => "^[a-f0-9]{64}$"],
+        ], ["cmid"]);
     }
 
     /**

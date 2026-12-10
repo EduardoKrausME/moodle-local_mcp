@@ -70,7 +70,7 @@ final class quiz_audit_service {
             "quiz.overduehandling" => self::string($quiz, "overduehandling"),
             "quiz.has_attempts" => $attemptcount > 0,
             "quiz.has_overrides" => $overridecount > 0,
-            "quiz.has_password" => !empty($quiz->quizpassword),
+            "quiz.has_password" => !empty($quiz->password),
             "quiz.has_subnet_restriction" => !empty($quiz->subnet),
             "quiz.review_feedback_after_close" => self::review_enabled(
                 $quiz, ["specificfeedback", "generalfeedback", "overallfeedback"], "after_close"),
@@ -157,30 +157,7 @@ final class quiz_audit_service {
      * @return int|null Native mask or null when unavailable.
      */
     private static function review_mask(string $period): ?int {
-        $modern = [
-            "during" => "DURING",
-            "immediately_after" => "IMMEDIATELY_AFTER",
-            "later_while_open" => "LATER_WHILE_OPEN",
-            "after_close" => "AFTER_CLOSE",
-        ];
-        $legacy = [
-            "during" => "QUIZ_REVIEW_DURING",
-            "immediately_after" => "QUIZ_REVIEW_IMMEDIATELY",
-            "later_while_open" => "QUIZ_REVIEW_OPEN",
-            "after_close" => "QUIZ_REVIEW_CLOSED",
-        ];
-
-        $class = "\\mod_quiz\\question\\display_options";
-        if (isset($modern[$period]) && class_exists($class)) {
-            $constant = $class . "::" . $modern[$period];
-            if (defined($constant)) {
-                return (int)constant($constant);
-            }
-        }
-        if (isset($legacy[$period]) && defined($legacy[$period])) {
-            return (int)constant($legacy[$period]);
-        }
-        return null;
+        return quiz_review_service::mask($period);
     }
 
     /**

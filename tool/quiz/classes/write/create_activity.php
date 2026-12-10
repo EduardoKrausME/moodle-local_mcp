@@ -56,11 +56,13 @@ final class create_activity extends activity_create_base {
             'grade' => ['type' => 'number', 'minimum' => 0],
             'questionsperpage' => ['type' => 'integer', 'minimum' => 1],
             "shuffleanswers" => ["type" => "boolean"],
+            "completion_disabled" => ["type" => "boolean",
+                "description" => "Explicitly disable completion tracking for this activity."],
             "shufflequestions" => ["type" => "boolean"],
             "preferredbehaviour" => ["type" => "string", "enum" => ["deferredfeedback", "immediatefeedback", "interactive"]],
             "overallfeedback" => ["type" => "string", "maxLength" => 30000,
                 "description" => "Single overall feedback text, independent of the grade."],
-            "review" => self::review_schema(),
+            "review" => \mcptool_quiz\quiz_review_service::schema(),
         ];
     }
 
@@ -89,32 +91,19 @@ final class create_activity extends activity_create_base {
         if (array_key_exists("shuffleanswers", $a)) {
             $info->shuffleanswers = (int)$a["shuffleanswers"];
         }
-        $periods = self::review_periods();
-        $review = (array)($a["review"] ?? []);
-        foreach ($review as $period => $options) {
-            $review[$period] = (array)$options;
-            foreach ((array)$options as $field => $enabled) {
-                $property = $field . $periods[$period];
-                $info->$property = (int)$enabled;
-            }
-        }
-        if (isset($review["during"]["attempt"]) && !$review["during"]["attempt"]) {
-            throw new api_exception("invalid_params", 400, "Attempt review during the attempt cannot be disabled.");
-        }
-        if (!empty($review["during"]["overallfeedback"])) {
-            throw new api_exception("invalid_params", 400, "Overall feedback cannot be shown during an attempt.");
-        }
-        if ($info->preferredbehaviour === "deferredfeedback") {
-            foreach (["correctness", "marks", "specificfeedback", "generalfeedback", "rightanswer"] as $field) {
-                if (!empty($review["during"][$field])) {
-                    throw new api_exception("invalid_params", 400, "Deferred feedback is unavailable during the attempt.");
-                }
-            }
-        }
+        $review = \mcptool_quiz\quiz_review_service::normalize($a["review"] ?? [], $info->preferredbehaviour);
+        \mcptool_quiz\quiz_review_service::apply_to_form($info, $review);
         if (array_key_exists("overallfeedback", $a)) {
             $info->feedbacktext = [["text" => clean_text($a["overallfeedback"], FORMAT_HTML),
                 "format" => FORMAT_HTML, "itemid" => 0]];
             $info->feedbackboundaries = [];
+        }
+        if (!empty($a["completion_disabled"])) {
+            $info->completion = 0;
+            $info->completionview = 0;
+            $info->completiongradeitemnumber = null;
+            $info->completionpassgrade = 0;
+            $info->completionexpected = 0;
         }
         $info->grademethod = QUIZ_GRADEHIGHEST;
         $info->navmethod = 'free';
@@ -126,34 +115,6 @@ final class create_activity extends activity_create_base {
         $info->delay1 = 0;
         $info->delay2 = 0;
         $info->showuserpicture = 0;
-    }
-
-    /**
-     * Review periods mapped to native quiz form field suffixes.
-     *
-     * @return array
-     */
-    private static function review_periods(): array {
-        return ["during" => "during", "immediately_after" => "immediately",
-            "later_while_open" => "open", "after_close" => "closed"];
-    }
-
-    /**
-     * Structured review options supported by the quiz form.
-     *
-     * @return array
-     */
-    private static function review_schema(): array {
-        $fields = [];
-        foreach (["attempt", "correctness", "marks", "specificfeedback", "generalfeedback",
-                "rightanswer", "overallfeedback"] as $field) {
-            $fields[$field] = ["type" => "boolean"];
-        }
-        $periods = [];
-        foreach (self::review_periods() as $period => $suffix) {
-            $periods[$period] = ["type" => "object", "properties" => $fields, "additionalProperties" => false];
-        }
-        return ["type" => "object", "properties" => $periods, "additionalProperties" => false];
     }
 
     /**
@@ -174,15 +135,8 @@ final class create_activity extends activity_create_base {
         $preview["visible"] = $preview["visible"] ?? (bool)$section->visible;
         $preview["settings"] = (array)$info;
         $preview["settings"]["shufflequestions"] = (bool)($arguments["shufflequestions"] ?? false);
-        $preview["settings"]["review"] = [];
-        foreach (self::review_periods() as $period => $suffix) {
-            foreach (["attempt", "correctness", "marks", "specificfeedback", "generalfeedback",
-                    "rightanswer", "overallfeedback"] as $field) {
-                $property = $field . $suffix;
-                $preview["settings"]["review"][$period][$field] = $period === "during" && $field === "attempt"
-                    ? true : !empty($info->$property);
-            }
-        }
+        $preview["settings"]["review"] = \mcptool_quiz\quiz_review_service::normalize(
+            $arguments["review"] ?? [], $info->preferredbehaviour);
         $preview["intro"] = clean_text($arguments["intro"] ?? "", FORMAT_HTML);
         $preview["gradebook_item_expected"] = $info->grade > 0;
         return $preview;
