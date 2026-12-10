@@ -158,7 +158,7 @@ final class quiz_tools_test extends advanced_testcase {
         $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course();
         $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
-        $tool = new \\mcptool_quiz\\write\\create_activity();
+        $tool = new \mcptool_quiz\write\create_activity();
         $args = ["courseid" => $course->id, "sectionnum" => 0, "name" => "Hidden formative quiz",
             "visible" => false, "grade" => 0, "shuffleanswers" => true, "shufflequestions" => true];
         $before = $DB->count_records("quiz", ["course" => $course->id]);
@@ -185,7 +185,7 @@ final class quiz_tools_test extends advanced_testcase {
         $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course();
         $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
-        $tool = new \\mcptool_quiz\\write\\create_activity();
+        $tool = new \mcptool_quiz\write\create_activity();
         $this->expectException(api_exception::class);
         $tool->preview(["courseid" => $course->id, "sectionnum" => 0, "name" => "Invalid dates",
             "timeopen" => 200, "timeclose" => 100], $identity);

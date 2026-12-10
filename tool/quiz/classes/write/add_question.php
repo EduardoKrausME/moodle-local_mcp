@@ -126,7 +126,7 @@ final class add_question extends base_tool {
         quiz_require_question_use($questionid);
         if (isset($a["version"])) {
             if (!$DB->get_manager()->table_exists("question_references") ||
-                    !method_exists(\\mod_quiz\\structure::class, "update_slot_version")) {
+                    !method_exists(\mod_quiz\structure::class, "update_slot_version")) {
                 throw new api_exception("invalid_params", 400, "Fixed question versions are not supported.");
             }
             if ((int)$question->version !== (int)$a["version"]) {
@@ -134,7 +134,7 @@ final class add_question extends base_tool {
             }
         }
         if (isset($a["expected_layout_sha256"])) {
-            \\mcptool_quiz\\quiz_service::verify_layout((int)$quiz->id, $a["expected_layout_sha256"]);
+            \mcptool_quiz\quiz_service::verify_layout((int)$quiz->id, $a["expected_layout_sha256"]);
         }
         return [$cm, $quiz, $questionid];
     }
@@ -162,7 +162,7 @@ final class add_question extends base_tool {
         return ["operation" => $this->get_name(), "cmid" => (int)$cm->id,
             "quizid" => (int)$quiz->id, "questionid" => $questionid,
             "page" => (int)($a["page"] ?? 0), "pinned_version" => $a["version"] ?? null,
-            "layout_sha256" => \\mcptool_quiz\\quiz_service::layout_hash((int)$quiz->id)];
+            "layout_sha256" => \mcptool_quiz\quiz_service::layout_hash((int)$quiz->id)];
     }
 
     /**
@@ -198,7 +198,7 @@ final class add_question extends base_tool {
             return ["cmid" => (int)$cm->id, "quizid" => (int)$quiz->id,
                 "questionid" => $questionid, "slotid" => $slotid,
                 "pinned_version" => $a["version"] ?? null, "added" => true];
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             $transaction->rollback($exception);
         }
     }

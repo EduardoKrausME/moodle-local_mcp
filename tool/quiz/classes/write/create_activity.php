@@ -194,7 +194,7 @@ final class create_activity extends activity_create_base {
                 $section = $DB->get_record("quiz_sections", [
                     "quizid" => $result["instanceid"], "firstslot" => 1,
                 ], "*", MUST_EXIST);
-                $structure = \\mcptool_quiz\\quiz_compat::structure($result["instanceid"]);
+                $structure = \mcptool_quiz\quiz_compat::structure($result["instanceid"]);
                 $structure->set_section_shuffle($section->id, (bool)$arguments["shufflequestions"]);
             }
             $result["gradebook_item_count"] = $DB->count_records("grade_items", [
@@ -204,7 +204,7 @@ final class create_activity extends activity_create_base {
             $result["shufflequestions"] = (bool)($arguments["shufflequestions"] ?? false);
             $transaction->allow_commit();
             return $result;
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             $transaction->rollback($exception);
         }
     }
