@@ -68,6 +68,8 @@ final class quiz_validation_profiles {
         "quiz.has_overallfeedback",
         "quiz.shufflequestions",
         "quiz.all_questions_version_pinned",
+        "quiz.all_questions_ready",
+        "quiz.all_multichoice_shuffleanswers",
         "quiz.review_attempt_during",
         "quiz.review_correctness_during",
         "quiz.review_maxmarks_during",

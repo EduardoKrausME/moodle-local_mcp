@@ -176,6 +176,20 @@ final class add_question extends base_tool {
      * @return array
      */
     public function execute(array $a, authenticated_identity $identity): array {
+        return \mcptool_quiz\quiz_service::with_lock("cm_" . (int)$a["cmid"],
+            function() use ($a, $identity): array {
+                return $this->execute_locked($a, $identity);
+            });
+    }
+
+    /**
+     * Revalidate and execute under the MCP quiz lock.
+     *
+     * @param array $a Input data.
+     * @param authenticated_identity $identity Acting user.
+     * @return array
+     */
+    private function execute_locked(array $a, authenticated_identity $identity): array {
 
         global $DB;
         $transaction = $DB->start_delegated_transaction();

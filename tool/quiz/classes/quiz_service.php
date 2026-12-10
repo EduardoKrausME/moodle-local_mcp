@@ -34,6 +34,29 @@ use local_mcp\security\untrusted_content;
  */
 final class quiz_service {
     /**
+     * Serialize MCP mutations of a quiz or creation target.
+     *
+     * Native UI changes do not acquire this MCP lock; optimistic hashes still protect
+     * changes already visible at validation time.
+     *
+     * @param string $key Stable quiz or creation target.
+     * @param callable $operation Mutation to perform under the lock.
+     * @return array
+     */
+    public static function with_lock(string $key, callable $operation): array {
+        $factory = \core\lock\lock_config::get_lock_factory("local_mcp");
+        $lock = $factory->get_lock("quiz_" . $key, 5);
+        if (!$lock) {
+            throw new api_exception("quiz_layout_changed", 409, "Quiz is busy.");
+        }
+        try {
+            return $operation();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
      * @return array Quiz record, course module, context, course.
      */
     public static function target(int $cmid, authenticated_identity $identity, string $capability): array {
@@ -233,6 +256,19 @@ final class quiz_service {
      * @return array Updated fields.
      */
     public static function update(array $a, authenticated_identity $identity): array {
+        return self::with_lock("cm_" . (int)$a["cmid"], function() use ($a, $identity): array {
+            return self::update_locked($a, $identity);
+        });
+    }
+
+    /**
+     * Apply the validated operation under the MCP quiz lock.
+     *
+     * @param array $a Input data.
+     * @param authenticated_identity $identity Acting user.
+     * @return array
+     */
+    private static function update_locked(array $a, authenticated_identity $identity): array {
         global $DB, $CFG;
         [$quiz, $cm, $context] = self::target((int)$a["cmid"], $identity, "mod/quiz:manage");
         require_once($CFG->dirroot . "/mod/quiz/locallib.php");
@@ -273,6 +309,19 @@ final class quiz_service {
      * @return array Question removed via the quiz structure API.
      */
     public static function remove(array $a, authenticated_identity $identity): array {
+        return self::with_lock("cm_" . (int)$a["cmid"], function() use ($a, $identity): array {
+            return self::remove_locked($a, $identity);
+        });
+    }
+
+    /**
+     * Apply the validated operation under the MCP quiz lock.
+     *
+     * @param array $a Input data.
+     * @param authenticated_identity $identity Acting user.
+     * @return array
+     */
+    private static function remove_locked(array $a, authenticated_identity $identity): array {
         global $DB, $CFG;
         [$quiz] = self::target((int)$a["cmid"], $identity, "mod/quiz:manage");
         require_once($CFG->dirroot . "/mod/quiz/locallib.php");
@@ -290,6 +339,19 @@ final class quiz_service {
      * @return array Move one slot relative to another within a validated page.
      */
     public static function reorder(array $a, authenticated_identity $identity): array {
+        return self::with_lock("cm_" . (int)$a["cmid"], function() use ($a, $identity): array {
+            return self::reorder_locked($a, $identity);
+        });
+    }
+
+    /**
+     * Apply the validated operation under the MCP quiz lock.
+     *
+     * @param array $a Input data.
+     * @param authenticated_identity $identity Acting user.
+     * @return array
+     */
+    private static function reorder_locked(array $a, authenticated_identity $identity): array {
         global $DB, $CFG;
         [$quiz] = self::target((int)$a["cmid"], $identity, "mod/quiz:manage");
         require_once($CFG->dirroot . "/mod/quiz/locallib.php");

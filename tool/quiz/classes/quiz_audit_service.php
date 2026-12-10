@@ -103,16 +103,44 @@ final class quiz_audit_service {
             $facts["quiz.shufflequestions"] = $facts["quiz.shufflequestions"] && (bool)$section->shufflequestions;
         }
         $facts["quiz.all_questions_version_pinned"] = null;
+        $facts["quiz.all_questions_ready"] = null;
+        $facts["quiz.all_multichoice_shuffleanswers"] = null;
         if ($DB->get_manager()->table_exists("question_references")) {
             $facts["quiz.all_questions_version_pinned"] = count($slots) > 0;
+            $facts["quiz.all_questions_ready"] = count($slots) > 0;
+            $multichoice = [];
             foreach ($slots as $slot) {
                 $reference = $DB->get_record("question_references", [
                     "component" => "mod_quiz", "questionarea" => "slot", "itemid" => $slot->id,
-                ], "id,version");
+                ], "id,questionbankentryid,version");
                 if (!$reference || $reference->version === null) {
                     $facts["quiz.all_questions_version_pinned"] = false;
-                    break;
                 }
+                if (!$reference) {
+                    $facts["quiz.all_questions_ready"] = false;
+                    continue;
+                }
+                $conditions = ["questionbankentryid" => $reference->questionbankentryid, "status" => "ready"];
+                if ($reference->version !== null) {
+                    $conditions["version"] = $reference->version;
+                }
+                $versions = $DB->get_records("question_versions", $conditions, "version DESC", "id,questionid", 0, 1);
+                $version = reset($versions);
+                if (!$version) {
+                    $facts["quiz.all_questions_ready"] = false;
+                    continue;
+                }
+                $qtype = $DB->get_field("question", "qtype", ["id" => $version->questionid]);
+                if (!$qtype) {
+                    $facts["quiz.all_questions_ready"] = false;
+                } else if ($qtype === "multichoice") {
+                    $option = $DB->get_field("qtype_multichoice_options", "shuffleanswers",
+                        ["questionid" => $version->questionid]);
+                    $multichoice[] = (bool)$option;
+                }
+            }
+            if ($multichoice) {
+                $facts["quiz.all_multichoice_shuffleanswers"] = !in_array(false, $multichoice, true);
             }
         }
         foreach (["during", "immediately_after", "later_while_open", "after_close"] as $period) {
@@ -154,6 +182,8 @@ final class quiz_audit_service {
                 "quiz.overallfeedback_count" => "quiz_feedback",
                 "quiz.has_overallfeedback" => "quiz_feedback",
                 "quiz.all_questions_version_pinned" => "question_references",
+                "quiz.all_questions_ready" => "question_versions",
+                "quiz.all_multichoice_shuffleanswers" => "qtype_multichoice_options",
             ],
         ];
     }

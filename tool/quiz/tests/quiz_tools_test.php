@@ -265,6 +265,8 @@ final class quiz_tools_test extends advanced_testcase {
         ]));
         $facts = quiz_audit_service::snapshot($quiz["cmid"], $identity)["facts"];
         $this->assertTrue($facts["quiz.all_questions_version_pinned"]);
+        $this->assertTrue($facts["quiz.all_questions_ready"]);
+        $this->assertTrue($facts["quiz.all_multichoice_shuffleanswers"]);
         $this->assertSame(0, $facts["quiz.gradebook_item_count"]);
         $this->assertGreaterThan(0, $facts["quiz.sumgrades"]);
     }
@@ -318,6 +320,41 @@ final class quiz_tools_test extends advanced_testcase {
         $this->assertSame($args["shufflequestions"], $preview["after"]);
         $result = $tool->execute($args, $identity);
         $this->assertNotSame($layout["layout_sha256"], $result["layout_sha256"]);
+        $this->expectException(api_exception::class);
+        $tool->preview($args, $identity);
+    }
+
+    /**
+     * A confirmed creation plan cannot be reused after the course structure changes.
+     */
+    public function test_creation_plan_rejects_stale_course_layout(): void {
+        global $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $tool = new \mcptool_quiz\write\create_activity();
+        $args = ["courseid" => $course->id, "sectionnum" => 0, "name" => "Planned quiz", "visible" => false];
+        $preview = $tool->preview($args, $identity);
+        $args["expected_plan_sha256"] = $preview["plan_sha256"];
+        $this->getDataGenerator()->create_module("quiz", ["course" => $course->id, "section" => 0]);
+        $this->expectException(api_exception::class);
+        $tool->preview($args, $identity);
+    }
+
+    /**
+     * Optional duplicate protection checks existing quiz names in the target section.
+     */
+    public function test_creation_preview_prevents_duplicate_name(): void {
+        global $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $tool = new \mcptool_quiz\write\create_activity();
+        $args = ["courseid" => $course->id, "sectionnum" => 0, "name" => "Duplicate quiz",
+            "visible" => false, "prevent_duplicate" => true];
+        $tool->execute($args, $identity);
         $this->expectException(api_exception::class);
         $tool->preview($args, $identity);
     }

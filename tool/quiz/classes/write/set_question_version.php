@@ -126,6 +126,20 @@ final class set_question_version extends base_tool {
      * @return array
      */
     public function execute(array $arguments, authenticated_identity $identity): array {
+        return \mcptool_quiz\quiz_service::with_lock("cm_" . (int)$arguments["cmid"],
+            function() use ($arguments, $identity): array {
+                return $this->execute_locked($arguments, $identity);
+            });
+    }
+
+    /**
+     * Revalidate and execute under the MCP quiz lock.
+     *
+     * @param array $arguments Input data.
+     * @param authenticated_identity $identity Acting user.
+     * @return array
+     */
+    private function execute_locked(array $arguments, authenticated_identity $identity): array {
         $preview = $this->preview($arguments, $identity);
         $structure = quiz_compat::structure($preview["quizid"]);
         $preview["changed"] = $structure->update_slot_version($preview["slotid"], $preview["after"]);

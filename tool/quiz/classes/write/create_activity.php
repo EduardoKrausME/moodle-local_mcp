@@ -59,6 +59,9 @@ final class create_activity extends activity_create_base {
             "completion_disabled" => ["type" => "boolean",
                 "description" => "Explicitly disable completion tracking for this activity."],
             "shufflequestions" => ["type" => "boolean"],
+            "prevent_duplicate" => ["type" => "boolean",
+                "description" => "Reject an existing quiz with the same name in this course section."],
+            "expected_plan_sha256" => ["type" => "string", "pattern" => "^[a-f0-9]{64}$"],
             "preferredbehaviour" => ["type" => "string", "enum" => ["deferredfeedback", "immediatefeedback", "interactive"]],
             "overallfeedback" => ["type" => "string", "maxLength" => 30000,
                 "description" => "Single overall feedback text, independent of the grade."],
@@ -137,6 +140,24 @@ final class create_activity extends activity_create_base {
             $arguments["review"] ?? [], $info->preferredbehaviour);
         $preview["intro"] = clean_text($arguments["intro"] ?? "", FORMAT_HTML);
         $preview["gradebook_item_expected"] = $info->grade > 0;
+        if (!empty($arguments["prevent_duplicate"]) && $DB->record_exists_sql(
+                "SELECT q.id FROM {quiz} q
+                  JOIN {course_modules} cm ON cm.instance = q.id AND cm.course = q.course
+                  JOIN {modules} m ON m.id = cm.module AND m.name = :module
+                 WHERE q.course = :course AND cm.section = :section AND q.name = :name",
+                ["module" => "quiz", "course" => (int)$arguments["courseid"],
+                    "section" => $section->id, "name" => $preview["name"]])) {
+            throw new api_exception("invalid_params", 409, "A quiz with this name already exists in the section.");
+        }
+        $gradeitems = $DB->get_records("grade_items", ["courseid" => (int)$arguments["courseid"]], "id ASC",
+            "id,itemtype,itemmodule,iteminstance,gradetype,grademax,hidden,categoryid");
+        $preview["plan_sha256"] = hash("sha256", json_encode([
+            $preview, $section->id, $section->sequence, array_values($gradeitems),
+        ]));
+        if (isset($arguments["expected_plan_sha256"]) &&
+                !hash_equals($preview["plan_sha256"], $arguments["expected_plan_sha256"])) {
+            throw new api_exception("quiz_layout_changed", 409, "Quiz creation plan changed.");
+        }
         return $preview;
     }
 
@@ -148,6 +169,20 @@ final class create_activity extends activity_create_base {
      * @return array
      */
     public function execute(array $arguments, authenticated_identity $identity): array {
+        $key = "course_" . (int)$arguments["courseid"] . "_section_" . (int)$arguments["sectionnum"];
+        return \mcptool_quiz\quiz_service::with_lock($key, function() use ($arguments, $identity): array {
+            return $this->execute_locked($arguments, $identity);
+        });
+    }
+
+    /**
+     * Create the module under the MCP creation lock.
+     *
+     * @param array $arguments Input data.
+     * @param authenticated_identity $identity Acting user.
+     * @return array
+     */
+    private function execute_locked(array $arguments, authenticated_identity $identity): array {
         global $DB;
         $this->preview($arguments, $identity);
         $transaction = $DB->start_delegated_transaction();

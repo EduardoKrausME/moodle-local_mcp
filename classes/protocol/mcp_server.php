@@ -707,9 +707,11 @@ final class mcp_server {
             } else if ($name === "replace_course_completion_activity") {
                 $replacementpreview = $tool->preview($arguments, $identity);
                 $confirmationarguments["_replacement_sha256"] = $replacementpreview["replacement_sha256"];
-            } else if (in_array($name, ["quiz_add_question", "quiz_update_activity"], true)) {
+            } else if (in_array($name, ["quiz_add_question", "quiz_update_activity", "quiz_create_activity"], true)) {
                 $quizpreview = $tool->preview($arguments, $identity);
-                $quizhashfield = $name === "quiz_add_question" ? "layout_sha256" : "settings_sha256";
+                $hashfields = ["quiz_add_question" => "layout_sha256", "quiz_update_activity" => "settings_sha256",
+                    "quiz_create_activity" => "plan_sha256"];
+                $quizhashfield = $hashfields[$name];
                 $confirmationarguments["_quiz_state_sha256"] = $quizpreview[$quizhashfield];
             }
             if ($confirmation === '') {
