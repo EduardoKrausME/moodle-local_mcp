@@ -696,6 +696,8 @@ final class mcp_server {
             $positionpreview = null;
             $replacementpreview = null;
             $metadatapreview = null;
+            $quizpreview = null;
+            $quizhashfield = null;
             if ($name === "move_activity") {
                 $positionpreview = $tool->preview($arguments, $identity);
                 $confirmationarguments["_position_sha256"] = $positionpreview["position_sha256"];
@@ -705,9 +707,14 @@ final class mcp_server {
             } else if ($name === "replace_course_completion_activity") {
                 $replacementpreview = $tool->preview($arguments, $identity);
                 $confirmationarguments["_replacement_sha256"] = $replacementpreview["replacement_sha256"];
+            } else if (in_array($name, ["quiz_add_question", "quiz_update_activity"], true)) {
+                $quizpreview = $tool->preview($arguments, $identity);
+                $quizhashfield = $name === "quiz_add_question" ? "layout_sha256" : "settings_sha256";
+                $confirmationarguments["_quiz_state_sha256"] = $quizpreview[$quizhashfield];
             }
             if ($confirmation === '') {
-                $preview = $positionpreview ?? $replacementpreview ?? $metadatapreview ?? $tool->preview($arguments, $identity);
+                $preview = $positionpreview ?? $replacementpreview ?? $metadatapreview ?? $quizpreview
+                    ?? $tool->preview($arguments, $identity);
                 $confirmationmetadata = null;
                 $token = confirmation_service::issue(
                     $identity, $rawtoken, $name, $confirmationarguments, $context, $confirmationmetadata);
@@ -743,6 +750,9 @@ final class mcp_server {
             }
             if ($replacementpreview !== null) {
                 $arguments["expected_replacement_sha256"] = $replacementpreview["replacement_sha256"];
+            }
+            if ($quizpreview !== null) {
+                $arguments["expected_" . $quizhashfield] = $quizpreview[$quizhashfield];
             }
             diagnostics::event('confirmation_accepted', [
                 'tool' => $name, 'userid' => $identity->userid,

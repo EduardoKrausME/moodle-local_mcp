@@ -51,7 +51,7 @@ final class quiz_tools_test extends advanced_testcase {
         $read = $p->get_read_tools();
         $write = $p->get_write_tools();
         $this->assertCount(8, $read);
-        $this->assertCount(6, $write);
+        $this->assertCount(8, $write);
         $names = [];
         foreach (array_merge($read, $write) as $tool) {
             $names[] = $tool->get_name();

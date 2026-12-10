@@ -64,8 +64,18 @@ final class versioned_question_usage_service {
                 "status" => $version->status, "name" => $q ? untrusted_content::text($q->name) : null,
                 "qtype" => $q ? $q->qtype : null];
         }
+        $conditions = ["questionbankentryid" => $ref->questionbankentryid];
+        if ($ref->version === null) {
+            $conditions["status"] = "ready";
+        } else {
+            $conditions["version"] = $ref->version;
+        }
+        $effective = $DB->get_records("question_versions", $conditions, "version DESC", "id,questionid,version", 0, 1);
+        $effective = reset($effective);
         return ["cmid" => (int)$a["cmid"], "slotid" => (int)$slot->id,
             "questionbankentryid" => (int)$ref->questionbankentryid,
+            "effective_questionid" => $effective ? (int)$effective->questionid : null,
+            "effective_version" => $effective ? (int)$effective->version : null,
             "version_policy" => $ref->version === null ? "latest" : "fixed",
             "pinned_version" => $ref->version === null ? null : (int)$ref->version,
             "versions" => $rows, "version_limit" => 50];

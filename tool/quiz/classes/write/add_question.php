@@ -107,12 +107,15 @@ final class add_question extends base_tool {
      * @param array $a Tool arguments.
      * @return array Course module, quiz record and question ID.
      */
-    private function validate_target(array $a): array {
+    private function validate_target(array $a, authenticated_identity $identity): array {
         global $DB, $CFG;
         require_once($CFG->dirroot . "/mod/quiz/locallib.php");
         $context = $this->resolve_context($a);
         $cm = get_coursemodule_from_id("quiz", (int)$context->instanceid, 0, false, MUST_EXIST);
         $quiz = input_guard::record("quiz", (int)$cm->instance, "quiz_not_found");
+        if (!has_capability("mod/quiz:manage", $context, $identity->userid)) {
+            throw new api_exception("permission_denied", 403);
+        }
         $quiz->cmid = $cm->id;
         if (quiz_has_attempts($quiz->id)) {
             throw new api_exception("quiz_has_attempts", 409);
@@ -158,7 +161,7 @@ final class add_question extends base_tool {
      * @return array
      */
     public function preview(array $a, authenticated_identity $identity): array {
-        [$cm, $quiz, $questionid] = $this->validate_target($a);
+        [$cm, $quiz, $questionid] = $this->validate_target($a, $identity);
         return ["operation" => $this->get_name(), "cmid" => (int)$cm->id,
             "quizid" => (int)$quiz->id, "questionid" => $questionid,
             "page" => (int)($a["page"] ?? 0), "pinned_version" => $a["version"] ?? null,
@@ -177,7 +180,7 @@ final class add_question extends base_tool {
         global $DB;
         $transaction = $DB->start_delegated_transaction();
         try {
-            [$cm, $quiz, $questionid] = $this->validate_target($a);
+            [$cm, $quiz, $questionid] = $this->validate_target($a, $identity);
             $before = $DB->get_fieldset_select("quiz_slots", "id", "quizid = ?", [$quiz->id]);
             $added = quiz_add_quiz_question($questionid, $quiz, (int)($a["page"] ?? 0));
             if ($added === false) {
@@ -190,6 +193,14 @@ final class add_question extends base_tool {
             }
             $slotid = (int)$newslots[0];
             if (isset($a["version"])) {
+                $question = bank_service::row($questionid);
+                $reference = $DB->get_record("question_references", [
+                    "usingcontextid" => $this->resolve_context($a)->id, "component" => "mod_quiz",
+                    "questionarea" => "slot", "itemid" => $slotid,
+                ], "*", MUST_EXIST);
+                if ((int)$reference->questionbankentryid !== (int)$question->questionbankentryid) {
+                    throw new api_exception("quiz_layout_changed", 409);
+                }
                 $structure = quiz_compat::structure((int)$quiz->id);
                 $structure->update_slot_version($slotid, (int)$a["version"]);
             }

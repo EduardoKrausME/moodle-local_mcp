@@ -83,7 +83,7 @@ final class quiz_service {
      * @return array Slot positions, page breaks and question metadata (no answer keys).
      */
     public static function slots(array $a, authenticated_identity $identity): array {
-        global $CFG;
+        global $CFG, $DB;
         [$quiz, $cm, $context] = self::target((int)$a["cmid"], $identity, "mod/quiz:manage");
         require_once($CFG->dirroot . "/mod/quiz/locallib.php");
         $structure = quiz_compat::structure((int)$quiz->id);
@@ -94,8 +94,13 @@ final class quiz_service {
                 "questionid" => isset($slot->questionid) ? (int)$slot->questionid : null,
                 "name" => isset($slot->name) ? untrusted_content::text($slot->name) : null];
         }
+        $sections = [];
+        foreach ($DB->get_records("quiz_sections", ["quizid" => $quiz->id], "firstslot ASC") as $section) {
+            $sections[] = ["quizsectionid" => (int)$section->id, "firstslot" => (int)$section->firstslot,
+                "shufflequestions" => (bool)$section->shufflequestions];
+        }
         return ["cmid" => (int)$cm->id, "quizid" => (int)$quiz->id,
-            "editable" => $structure->can_be_edited(), "slots" => $items,
+            "editable" => $structure->can_be_edited(), "slots" => $items, "sections" => $sections,
             "layout_sha256" => self::layout_hash($quiz->id)];
     }
 
@@ -120,6 +125,12 @@ final class quiz_service {
                     "component" => "mod_quiz", "questionarea" => "slot", "itemid" => $slot->id,
                 ], "id,questionbankentryid,version");
                 $references[] = $ref ?: null;
+                if ($ref && $ref->version === null) {
+                    $ready = $DB->get_records("question_versions", [
+                        "questionbankentryid" => $ref->questionbankentryid, "status" => "ready",
+                    ], "version DESC", "id,questionid,version", 0, 1);
+                    $references[] = array_values($ready);
+                }
             }
         }
         return hash("sha256", json_encode([$parts, array_values($sections), $references]));

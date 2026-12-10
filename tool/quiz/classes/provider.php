@@ -40,6 +40,8 @@ use mcptool_quiz\write\regrade_attempt;
 use mcptool_quiz\write\remove_question;
 use mcptool_quiz\write\reorder_questions;
 use mcptool_quiz\write\update_activity;
+use mcptool_quiz\write\set_question_version;
+use mcptool_quiz\write\set_section_shuffle;
 
 /**
  * Read-only analytics and confirmed quiz management mutations.
@@ -76,6 +78,8 @@ final class provider implements read_provider_interface, write_provider_interfac
             new remove_question(),
             new reorder_questions(),
             new regrade_attempt(),
+            new set_question_version(),
+            new set_section_shuffle(),
         ];
     }
 }
