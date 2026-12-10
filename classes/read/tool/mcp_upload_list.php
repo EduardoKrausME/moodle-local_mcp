@@ -15,14 +15,14 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Send one Base64 segment with its binary SHA-256. Identical retries are safe.
+ * List owned, authorized uploads in a course.
  *
  * @package   local_mcp
  * @copyright 2026 Eduardo Kraus {@link https://eduardokraus.com}
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-namespace local_mcp\write\tool;
+namespace local_mcp\read\tool;
 
 use context;
 use context_course;
@@ -30,34 +30,29 @@ use local_mcp\security\authenticated_identity;
 use local_mcp\upload\manager;
 
 /**
- * Send one Base64 segment with its binary SHA-256. Identical retries are safe.
+ * List owned, authorized uploads in a course.
  */
-final class upload_chunk extends base_tool {
+final class mcp_upload_list extends base_tool {
     /** @return string Tool identifier. */
     public function get_name(): string {
-        return 'mcp_upload_chunk';
+        return "mcp_upload_list";
     }
 
     /** @return string Tool title. */
     public function get_title(): string {
-        return 'Upload chunk';
+        return 'Upload list';
     }
 
     /** @return string Tool description. */
     public function get_description(): string {
-        return 'Send one Base64 segment with its binary SHA-256. Identical retries are safe.';
+        return 'List owned, authorized uploads in a course.';
     }
 
     /** @return array Input schema. */
     public function get_input_schema(): array {
         return $this->object_schema([
             'courseid' => ['type' => 'integer', 'minimum' => 1],
-            'upload_id' => ['type' => 'string', 'pattern' => '^[a-f0-9]{48}$'],
-            'chunk_index' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 639],
-            'offset' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 41943039],
-            'chunk_sha256' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
-            'chunk_base64' => ['type' => 'string', 'minLength' => 4, 'maxLength' => 1398104],
-        ], ['courseid', 'upload_id', 'chunk_index', 'offset', 'chunk_sha256', 'chunk_base64']);
+        ], ['courseid']);
     }
 
     /** @return string Course capability, with destination-specific checks in the manager. */
@@ -74,11 +69,6 @@ final class upload_chunk extends base_tool {
         return context_course::instance((int)$arguments['courseid'], MUST_EXIST);
     }
 
-    /** @return bool Temporary storage does not publish content. */
-    public function requires_confirmation(): bool {
-        return false;
-    }
-
     /**
      * Execute the upload operation.
      * @param array $arguments Tool arguments.
@@ -86,6 +76,6 @@ final class upload_chunk extends base_tool {
      * @return array
      */
     public function execute(array $arguments, authenticated_identity $identity): array {
-        return manager::chunk($arguments, $identity);
+        return manager::listing($arguments, $identity);
     }
 }

@@ -15,14 +15,14 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Return persisted missing segments or the publication receipt. Never returns file bytes.
+ * Verify all segments, scan the file and seal it. Does not create an activity.
  *
  * @package   local_mcp
  * @copyright 2026 Eduardo Kraus {@link https://eduardokraus.com}
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-namespace local_mcp\read\tool;
+namespace local_mcp\write\tool;
 
 use context;
 use context_course;
@@ -30,22 +30,22 @@ use local_mcp\security\authenticated_identity;
 use local_mcp\upload\manager;
 
 /**
- * Return persisted missing segments or the publication receipt. Never returns file bytes.
+ * Verify all segments, scan the file and seal it. Does not create an activity.
  */
-final class upload_status extends base_tool {
+final class mcp_upload_finalize extends base_tool {
     /** @return string Tool identifier. */
     public function get_name(): string {
-        return 'mcp_upload_status';
+        return "mcp_upload_finalize";
     }
 
     /** @return string Tool title. */
     public function get_title(): string {
-        return 'Upload status';
+        return 'Upload finalize';
     }
 
     /** @return string Tool description. */
     public function get_description(): string {
-        return 'Return persisted missing segments or the publication receipt. Never returns file bytes.';
+        return 'Verify all segments, scan the file and seal it. Does not create an activity.';
     }
 
     /** @return array Input schema. */
@@ -70,6 +70,11 @@ final class upload_status extends base_tool {
         return context_course::instance((int)$arguments['courseid'], MUST_EXIST);
     }
 
+    /** @return bool Temporary storage does not publish content. */
+    public function requires_confirmation(): bool {
+        return false;
+    }
+
     /**
      * Execute the upload operation.
      * @param array $arguments Tool arguments.
@@ -77,6 +82,6 @@ final class upload_status extends base_tool {
      * @return array
      */
     public function execute(array $arguments, authenticated_identity $identity): array {
-        return manager::status($arguments, $identity);
+        return manager::finalize($arguments, $identity);
     }
 }

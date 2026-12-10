@@ -80,8 +80,8 @@ final class registry {
      */
     public static function get_tools(?array &$conflicts = null): array {
         $classes = [
-            \local_mcp\read\tool\upload_status::class,
-            \local_mcp\read\tool\upload_list::class,
+            \local_mcp\read\tool\mcp_upload_status::class,
+            \local_mcp\read\tool\mcp_upload_list::class,
             list_question_banks::class,
             list_question_categories::class,
             search_questions::class,

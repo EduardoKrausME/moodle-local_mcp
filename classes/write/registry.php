@@ -80,10 +80,10 @@ final class registry {
      */
     public static function get_tools(?array &$conflicts = null): array {
         $classes = [
-            \local_mcp\write\tool\upload_init::class,
-            \local_mcp\write\tool\upload_chunk::class,
-            \local_mcp\write\tool\upload_finalize::class,
-            \local_mcp\write\tool\upload_abort::class,
+            \local_mcp\write\tool\mcp_upload_init::class,
+            \local_mcp\write\tool\mcp_upload_chunk::class,
+            \local_mcp\write\tool\mcp_upload_finalize::class,
+            \local_mcp\write\tool\mcp_upload_abort::class,
             workflow_sequence::class,
             copy_activity_images::class,
             delete_course_module::class,

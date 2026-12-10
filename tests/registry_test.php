@@ -76,6 +76,48 @@ final class registry_test extends advanced_testcase {
     }
 
     /**
+     * Resumable upload tools retain their public names and register in the correct registry.
+     *
+     * @covers \local_mcp\extension\tool_provider_loader
+     * @return void
+     */
+    public function test_resumable_upload_tools_are_registered(): void {
+        $expected = [
+            [
+                read\registry::get_tools(),
+                read\tool_interface::class,
+                [
+                    "mcp_upload_status" => read\tool\mcp_upload_status::class,
+                    "mcp_upload_list" => read\tool\mcp_upload_list::class,
+                ],
+            ],
+            [
+                registry::get_tools(),
+                write\tool_interface::class,
+                [
+                    "mcp_upload_init" => write\tool\mcp_upload_init::class,
+                    "mcp_upload_chunk" => write\tool\mcp_upload_chunk::class,
+                    "mcp_upload_finalize" => write\tool\mcp_upload_finalize::class,
+                    "mcp_upload_abort" => write\tool\mcp_upload_abort::class,
+                ],
+            ],
+        ];
+
+        foreach ($expected as [$registry, $interface, $classes]) {
+            $conflicts = [];
+            $tools = \local_mcp\extension\tool_provider_loader::collect_builtins(
+                array_values($classes), $interface, $conflicts);
+            $this->assertSame([], $conflicts);
+            $this->assertSame(array_keys($classes), array_keys($tools));
+            foreach ($classes as $name => $class) {
+                $this->assertArrayHasKey($name, $registry);
+                $this->assertInstanceOf($class, $registry[$name]);
+                $this->assertSame($name, $registry[$name]->get_name());
+            }
+        }
+    }
+
+    /**
      * The new mod_mcp write tool is auto-discovered when the updated activity is installed.
      */
     public function test_mod_mcp_question_selection_tool_is_discovered_if_installed(): void {

@@ -15,14 +15,14 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * List owned, authorized uploads in a course.
+ * Initialize a private PDF upload; returns a resumable identifier and negotiated chunk size.
  *
  * @package   local_mcp
  * @copyright 2026 Eduardo Kraus {@link https://eduardokraus.com}
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-namespace local_mcp\read\tool;
+namespace local_mcp\write\tool;
 
 use context;
 use context_course;
@@ -30,29 +30,35 @@ use local_mcp\security\authenticated_identity;
 use local_mcp\upload\manager;
 
 /**
- * List owned, authorized uploads in a course.
+ * Initialize a private PDF upload; returns a resumable identifier and negotiated chunk size.
  */
-final class upload_list extends base_tool {
+final class mcp_upload_init extends base_tool {
     /** @return string Tool identifier. */
     public function get_name(): string {
-        return 'mcp_upload_list';
+        return "mcp_upload_init";
     }
 
     /** @return string Tool title. */
     public function get_title(): string {
-        return 'Upload list';
+        return 'Upload init';
     }
 
     /** @return string Tool description. */
     public function get_description(): string {
-        return 'List owned, authorized uploads in a course.';
+        return 'Initialize a private PDF upload; returns a resumable identifier and negotiated chunk size.';
     }
 
     /** @return array Input schema. */
     public function get_input_schema(): array {
         return $this->object_schema([
             'courseid' => ['type' => 'integer', 'minimum' => 1],
-        ], ['courseid']);
+            'purpose' => ['type' => 'string', 'enum' => ['mod_superflipbook:create_activity', 'mod_superflipbook:add_pdf']],
+            'cmid' => ['type' => 'integer', 'minimum' => 1],
+            'filename' => ['type' => 'string', 'minLength' => 5, 'maxLength' => 255],
+            'filesize' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 41943040],
+            'sha256' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+            'preferred_chunk_size' => ['type' => 'integer', 'enum' => [65536, 131072, 262144, 524288, 1048576]],
+        ], ['courseid', 'purpose', 'filename', 'filesize', 'sha256']);
     }
 
     /** @return string Course capability, with destination-specific checks in the manager. */
@@ -69,6 +75,11 @@ final class upload_list extends base_tool {
         return context_course::instance((int)$arguments['courseid'], MUST_EXIST);
     }
 
+    /** @return bool Temporary storage does not publish content. */
+    public function requires_confirmation(): bool {
+        return false;
+    }
+
     /**
      * Execute the upload operation.
      * @param array $arguments Tool arguments.
@@ -76,6 +87,6 @@ final class upload_list extends base_tool {
      * @return array
      */
     public function execute(array $arguments, authenticated_identity $identity): array {
-        return manager::listing($arguments, $identity);
+        return manager::init($arguments, $identity);
     }
 }

@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Discard only an unpublished temporary upload.
+ * Send one Base64 segment with its binary SHA-256. Identical retries are safe.
  *
  * @package   local_mcp
  * @copyright 2026 Eduardo Kraus {@link https://eduardokraus.com}
@@ -30,22 +30,22 @@ use local_mcp\security\authenticated_identity;
 use local_mcp\upload\manager;
 
 /**
- * Discard only an unpublished temporary upload.
+ * Send one Base64 segment with its binary SHA-256. Identical retries are safe.
  */
-final class upload_abort extends base_tool {
+final class mcp_upload_chunk extends base_tool {
     /** @return string Tool identifier. */
     public function get_name(): string {
-        return 'mcp_upload_abort';
+        return "mcp_upload_chunk";
     }
 
     /** @return string Tool title. */
     public function get_title(): string {
-        return 'Upload abort';
+        return 'Upload chunk';
     }
 
     /** @return string Tool description. */
     public function get_description(): string {
-        return 'Discard only an unpublished temporary upload.';
+        return 'Send one Base64 segment with its binary SHA-256. Identical retries are safe.';
     }
 
     /** @return array Input schema. */
@@ -53,7 +53,11 @@ final class upload_abort extends base_tool {
         return $this->object_schema([
             'courseid' => ['type' => 'integer', 'minimum' => 1],
             'upload_id' => ['type' => 'string', 'pattern' => '^[a-f0-9]{48}$'],
-        ], ['courseid', 'upload_id']);
+            'chunk_index' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 639],
+            'offset' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 41943039],
+            'chunk_sha256' => ['type' => 'string', 'pattern' => '^[a-f0-9]{64}$'],
+            'chunk_base64' => ['type' => 'string', 'minLength' => 4, 'maxLength' => 1398104],
+        ], ['courseid', 'upload_id', 'chunk_index', 'offset', 'chunk_sha256', 'chunk_base64']);
     }
 
     /** @return string Course capability, with destination-specific checks in the manager. */
@@ -82,6 +86,6 @@ final class upload_abort extends base_tool {
      * @return array
      */
     public function execute(array $arguments, authenticated_identity $identity): array {
-        return manager::abort($arguments, $identity);
+        return manager::chunk($arguments, $identity);
     }
 }
