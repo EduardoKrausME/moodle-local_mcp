@@ -24,9 +24,14 @@
 
 namespace local_mcp\oauth;
 
+use coding_exception;
+use context_system;
+use dml_exception;
 use local_mcp\diagnostics;
 use local_mcp\exception\api_exception;
 use local_mcp\protocol\http;
+use moodle_url;
+use Throwable;
 
 /**
  * Keep OAuth errors separate from MCP tool errors and never expose exception payloads.
@@ -54,10 +59,10 @@ final class error_handler {
     /**
      * Normalize known failures without copying details, messages or request parameters.
      *
-     * @param \Throwable $failure Original failure.
+     * @param Throwable $failure Original failure.
      * @return api_exception Safe OAuth failure.
      */
-    public static function normalize(\Throwable $failure): api_exception {
+    public static function normalize(Throwable $failure): api_exception {
         if ($failure instanceof api_exception && isset(self::ERRORS[$failure->machinecode])) {
             $code = $failure->machinecode;
             $status = self::ERRORS[$code];
@@ -77,11 +82,11 @@ final class error_handler {
     /**
      * Build diagnostic fields without exception messages, traces, URLs or arguments.
      *
-     * @param \Throwable $failure Original failure.
+     * @param Throwable $failure Original failure.
      * @param string $endpoint OAuth endpoint name.
      * @return array Safe diagnostic metadata.
      */
-    public static function diagnostic_fields(\Throwable $failure, string $endpoint): array {
+    public static function diagnostic_fields(Throwable $failure, string $endpoint): array {
         $error = self::normalize($failure);
         return [
             "phase" => in_array($endpoint, ["authorize", "register", "token"], true) ? "oauth_" . $endpoint : "oauth",
@@ -96,11 +101,11 @@ final class error_handler {
     /**
      * Report a failure using the existing opt-in structured diagnostic log.
      *
-     * @param \Throwable $failure Original failure.
+     * @param Throwable $failure Original failure.
      * @param string $endpoint OAuth endpoint.
      * @return array Public error response.
      */
-    public static function report(\Throwable $failure, string $endpoint): array {
+    public static function report(Throwable $failure, string $endpoint): array {
         $error = self::normalize($failure);
         diagnostics::event("oauth_error", self::diagnostic_fields($failure, $endpoint),
             $error->httpstatus >= 500 ? "ERROR" : "WARNING");
@@ -118,11 +123,11 @@ final class error_handler {
     /**
      * Send a JSON OAuth error without the MCP bearer challenge or raw exception details.
      *
-     * @param \Throwable $failure Original failure.
+     * @param Throwable $failure Original failure.
      * @param string $endpoint OAuth endpoint.
      * @return void
      */
-    public static function json(\Throwable $failure, string $endpoint): void {
+    public static function json(Throwable $failure, string $endpoint): void {
         $error = self::normalize($failure);
         $headers = $error->httpstatus === 405 ? ["Allow: POST"] : [];
         $headers[] = "Pragma: no-cache";
@@ -132,25 +137,24 @@ final class error_handler {
     /**
      * Render a localized authorization failure locally, never redirect to an unverified callback.
      *
-     * @param \Throwable $failure Original failure.
+     * @param Throwable $failure Original failure.
      * @return void
+     * @throws coding_exception
+     * @throws dml_exception
      */
-    public static function browser(\Throwable $failure): void {
+    public static function browser(Throwable $failure): void {
         global $PAGE, $OUTPUT;
 
         $error = self::normalize($failure);
         $data = self::report($failure, "authorize");
-        $PAGE->set_context(\context_system::instance());
-        $PAGE->set_url(new \moodle_url("/local/mcp/oauth/authorize.php"));
-        $title = get_string("oautherrortitle", "local_mcp");
-        $PAGE->set_title($title);
-        $PAGE->set_heading($title);
+        $PAGE->set_context(context_system::instance());
+        $PAGE->set_url(new moodle_url("/local/mcp/oauth/authorize.php"));
+        $PAGE->set_title(get_string("oautherrortitle", "local_mcp"));
         http_response_code($error->httpstatus);
         echo $OUTPUT->header();
         echo $OUTPUT->render_from_template("local_mcp/authorization_denied", [
-            "title" => $title,
             "body" => get_string("oautherrorbody", "local_mcp", (object)$data),
-            "backurl" => (new \moodle_url("/"))->out(false),
+            "backurl" => (new moodle_url("/"))->out(false),
         ]);
         echo $OUTPUT->footer();
         exit;
