@@ -51,6 +51,7 @@ use local_mcp\read\tool\get_course;
 use local_mcp\read\tool\get_site_config;
 use local_mcp\read\tool\get_password_policy;
 use local_mcp\read\tool\get_site_status;
+use local_mcp\read\tool\get_versions;
 use local_mcp\read\tool\get_course_activities;
 use local_mcp\read\tool\get_course_contents;
 use local_mcp\read\tool\get_course_image;
@@ -101,6 +102,7 @@ final class registry {
             get_site_config::class,
             get_password_policy::class,
             get_site_status::class,
+            get_versions::class,
             get_course_image::class,
             get_course_activities::class,
             get_course_contents::class,
