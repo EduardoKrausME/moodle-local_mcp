@@ -111,6 +111,7 @@ final class quiz_audit_service {
             $multichoice = [];
             foreach ($slots as $slot) {
                 $reference = $DB->get_record("question_references", [
+                    "usingcontextid" => \context_module::instance($cm->id)->id,
                     "component" => "mod_quiz", "questionarea" => "slot", "itemid" => $slot->id,
                 ], "id,questionbankentryid,version");
                 if (!$reference || $reference->version === null) {
@@ -120,13 +121,19 @@ final class quiz_audit_service {
                     $facts["quiz.all_questions_ready"] = false;
                     continue;
                 }
-                $conditions = ["questionbankentryid" => $reference->questionbankentryid, "status" => "ready"];
+                $select = "questionbankentryid = :entry";
+                $params = ["entry" => $reference->questionbankentryid];
                 if ($reference->version !== null) {
-                    $conditions["version"] = $reference->version;
+                    $select .= " AND version = :version";
+                    $params["version"] = $reference->version;
+                } else {
+                    $select .= " AND status <> :draft";
+                    $params["draft"] = "draft";
                 }
-                $versions = $DB->get_records("question_versions", $conditions, "version DESC", "id,questionid", 0, 1);
+                $versions = $DB->get_records_select("question_versions", $select, $params,
+                    "version DESC", "id,questionid,status", 0, 1);
                 $version = reset($versions);
-                if (!$version) {
+                if (!$version || $version->status !== "ready") {
                     $facts["quiz.all_questions_ready"] = false;
                     continue;
                 }

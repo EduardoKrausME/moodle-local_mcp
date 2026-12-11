@@ -95,6 +95,45 @@ final class quiz_compat {
     }
 
     /**
+     * Verify question-use permissions for the authenticated MCP identity.
+     *
+     * @param object $question Question bank record.
+     * @param \local_mcp\security\authenticated_identity $identity Acting user.
+     */
+    public static function require_question_use(object $question,
+            \local_mcp\security\authenticated_identity $identity): void {
+        $context = \local_mcp\question\bank_service::category_context((int)$question->questioncategoryid);
+        if (!has_capability("moodle/question:useall", $context, $identity->userid) &&
+                ((int)$question->createdby !== $identity->userid ||
+                    !has_capability("moodle/question:usemine", $context, $identity->userid))) {
+            throw new \local_mcp\exception\api_exception("permission_denied", 403);
+        }
+        // Preserve Moodle's native permission check as well.
+        quiz_require_question_use((int)$question->id);
+    }
+
+    /**
+     * Hash selected and effective question records and answer state without exposing answer keys.
+     *
+     * @param object $requested Selected question.
+     * @param object $effective Effective question version.
+     * @return string
+     */
+    public static function question_hash(object $requested, object $effective): string {
+        global $DB;
+        $records = [];
+        foreach ([$requested, $effective] as $question) {
+            $row = (array)$question;
+            ksort($row);
+            $answers = $DB->get_records("question_answers", ["question" => $question->id], "id ASC");
+            $options = $question->qtype === "multichoice"
+                ? $DB->get_record("qtype_multichoice_options", ["questionid" => $question->id]) : null;
+            $records[] = [$row, array_values($answers), $options];
+        }
+        return hash("sha256", json_encode($records, JSON_INVALID_UTF8_SUBSTITUTE));
+    }
+
+    /**
      * Check whether native fixed question versions are supported.
      *
      * @return bool
@@ -120,7 +159,9 @@ final class quiz_compat {
     public static function pin_version(int $quizid, int $slotid, int $version): bool {
         global $DB;
         $DB->get_record("quiz_slots", ["id" => $slotid, "quizid" => $quizid], "id", MUST_EXIST);
+        $cm = get_coursemodule_from_instance("quiz", $quizid, 0, false, MUST_EXIST);
         $reference = $DB->get_record("question_references", [
+            "usingcontextid" => \context_module::instance($cm->id)->id,
             "component" => "mod_quiz", "questionarea" => "slot", "itemid" => $slotid,
         ], "*", MUST_EXIST);
         if ($reference->version !== null && (int)$reference->version === $version) {

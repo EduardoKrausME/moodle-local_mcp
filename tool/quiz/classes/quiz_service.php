@@ -132,27 +132,39 @@ final class quiz_service {
      */
     public static function layout_hash(int $quizid): string {
         global $DB;
+        $versioned = $DB->get_manager()->table_exists("question_references");
         $slots = $DB->get_records("quiz_slots", ["quizid" => $quizid], "slot ASC",
-            "id,slot,page,maxmark");
+            $versioned ? "id,slot,page,maxmark" : "id,slot,page,maxmark,questionid");
         $parts = [];
         foreach ($slots as $slot) {
             $parts[] = [(int)$slot->id, (int)$slot->slot, (int)$slot->page,
-                (float)$slot->maxmark];
+                (float)$slot->maxmark, isset($slot->questionid) ? (int)$slot->questionid : null];
         }
         $sections = $DB->get_records("quiz_sections", ["quizid" => $quizid], "firstslot ASC",
             "id,firstslot,shufflequestions");
         $references = [];
-        if ($DB->get_manager()->table_exists("question_references")) {
+        if ($versioned) {
+            $cm = get_coursemodule_from_instance("quiz", $quizid, 0, false, MUST_EXIST);
+            $context = context_module::instance($cm->id);
             foreach ($slots as $slot) {
                 $ref = $DB->get_record("question_references", [
-                    "component" => "mod_quiz", "questionarea" => "slot", "itemid" => $slot->id,
+                    "usingcontextid" => $context->id, "component" => "mod_quiz",
+                    "questionarea" => "slot", "itemid" => $slot->id,
                 ], "id,questionbankentryid,version");
                 $references[] = $ref ?: null;
-                if ($ref && $ref->version === null) {
-                    $ready = $DB->get_records("question_versions", [
-                        "questionbankentryid" => $ref->questionbankentryid, "status" => "ready",
-                    ], "version DESC", "id,questionid,version", 0, 1);
-                    $references[] = array_values($ready);
+                if ($ref) {
+                    $select = "questionbankentryid = :entry";
+                    $params = ["entry" => $ref->questionbankentryid];
+                    if ($ref->version === null) {
+                        $select .= " AND status <> :draft";
+                        $params["draft"] = "draft";
+                    } else {
+                        $select .= " AND version = :version";
+                        $params["version"] = $ref->version;
+                    }
+                    $versions = $DB->get_records_select("question_versions", $select, $params,
+                        "version DESC", "id,questionid,version,status", 0, 1);
+                    $references[] = array_values($versions);
                 }
             }
         }

@@ -67,7 +67,7 @@ final class quiz_structure_test extends advanced_testcase {
         ], $identity);
         $tool = new \mcptool_quiz\write\add_question();
         $args = ["cmid" => $quiz["cmid"], "questionid" => $question["questionid"],
-            "version" => $question["version"]];
+            "version" => $question["version"], "maxmark" => 2.5];
         if (!quiz_compat::supports_fixed_versions()) {
             // Older Moodle has no native immutable reference: verify the explicit rejection.
             try {
@@ -81,6 +81,7 @@ final class quiz_structure_test extends advanced_testcase {
         }
         $preview = $tool->preview($args, $identity);
         $this->assertEquals($question["questionid"], $preview["effective_questionid"]);
+        $this->assertSame(2.5, $preview["maxmark"]);
         $this->assertSame(1, preg_match("/^[a-f0-9]{64}$/", $preview["question_sha256"]));
         try {
             $tool->preview(array_merge($args, ["version" => $question["version"] + 1]), $identity);
@@ -94,6 +95,8 @@ final class quiz_structure_test extends advanced_testcase {
         $this->assertEquals($question["version"], $DB->get_field("question_references", "version", [
             "component" => "mod_quiz", "questionarea" => "slot", "itemid" => $result["slotid"],
         ]));
+        $this->assertSame(2.5, $result["maxmark"]);
+        $this->assertEquals(2.5, $DB->get_field("quiz_slots", "maxmark", ["id" => $result["slotid"]]));
         $facts = quiz_audit_service::snapshot($quiz["cmid"], $identity)["facts"];
         $this->assertTrue($facts["quiz.all_questions_version_pinned"]);
         $this->assertTrue($facts["quiz.all_questions_ready"]);
@@ -116,6 +119,13 @@ final class quiz_structure_test extends advanced_testcase {
             "expected_layout_sha256" => quiz_service::layout_hash($quiz["instanceid"])];
         $preview = $pin->preview($pinargs, $identity);
         $this->assertEquals($question["version"], $preview["before"]);
+        try {
+            $pin->preview($pinargs + ["expected_question_sha256" => str_repeat("0", 64)], $identity);
+            $this->fail("A stale target question hash was accepted.");
+        } catch (api_exception $exception) {
+            $this->assertSame("question_version_conflict", $exception->machinecode);
+        }
+        $pinargs["expected_question_sha256"] = $preview["question_sha256"];
         $this->assertTrue($pin->execute($pinargs, $identity)["changed"]);
         $versions = versioned_question_usage_service::versions([
             "cmid" => $quiz["cmid"], "slotid" => $result["slotid"],
@@ -190,7 +200,7 @@ final class quiz_structure_test extends advanced_testcase {
             "review" => ["immediately_after" => ["attempt" => true, "overallfeedback" => true]],
         ], $identity);
         $tool = new \mcptool_quiz\write\add_question();
-        $args = ["cmid" => $quiz["cmid"], "questionid" => $question["questionid"]];
+        $args = ["cmid" => $quiz["cmid"], "questionid" => $question["questionid"], "maxmark" => 1.5];
         $preview = $tool->preview($args, $identity);
         try {
             $tool->preview($args + ["expected_question_sha256" => str_repeat("0", 64)], $identity);
@@ -200,6 +210,8 @@ final class quiz_structure_test extends advanced_testcase {
         }
         $result = $tool->execute($args + ["expected_question_sha256" => $preview["question_sha256"]], $identity);
         $this->assertSame(0, $result["gradebook_item_count"]);
+        $this->assertSame(1.5, $result["maxmark"]);
+        $this->assertEquals(1.5, $DB->get_field("quiz_slots", "maxmark", ["id" => $result["slotid"]]));
         try {
             $tool->preview($args, $identity);
             $this->fail("Duplicate question preview was accepted.");
@@ -232,5 +244,41 @@ final class quiz_structure_test extends advanced_testcase {
         $this->expectException(api_exception::class);
         $shuffle->preview(["cmid" => $quiz["cmid"], "quizsectionid" => $layout["sections"][0]["quizsectionid"],
             "shufflequestions" => true, "expected_layout_sha256" => $layout["layout_sha256"]], $identity);
+    }
+
+    /**
+     * A latest hidden version must not be silently substituted with an older ready version.
+     */
+    public function test_dynamic_reference_rejects_latest_hidden_version(): void {
+        global $DB, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        if (!quiz_compat::supports_fixed_versions()) {
+            $this->markTestSkipped("Native question versions are unavailable.");
+        }
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $category = \local_mcp\question\bank_service::create_category([
+            "contextid" => \context_course::instance($course->id)->id, "parentid" => 0, "name" => "Dynamic versions",
+        ], $identity);
+        $data = ["categoryid" => $category["id"], "qtype" => "multichoice",
+            "name" => "Versioned question", "questiontext" => "<p>Question?</p>",
+            "answers" => [["text" => "A", "fraction" => 1], ["text" => "B", "fraction" => 0]]];
+        $first = \local_mcp\question\bank_service::save($data, $identity);
+        $data["expectedversion"] = $first["version"];
+        $data["name"] = "Revised versioned question";
+        $second = \local_mcp\question\bank_service::save($data, $identity, $first["questionid"]);
+        $DB->set_field("question_versions", "status", "hidden", ["questionid" => $second["questionid"]]);
+        $quiz = $this->getDataGenerator()->create_module("quiz", ["course" => $course->id, "grade" => 0]);
+        $tool = new \mcptool_quiz\write\add_question();
+        $args = ["cmid" => $quiz->cmid, "questionid" => $first["questionid"]];
+        try {
+            $tool->preview($args, $identity);
+            $this->fail("A hidden latest version was accepted.");
+        } catch (api_exception $exception) {
+            $this->assertSame("question_not_ready", $exception->machinecode);
+        }
+        $result = $tool->execute($args + ["version" => $first["version"]], $identity);
+        $this->assertSame((int)$first["questionid"], $result["effective_questionid"]);
     }
 }

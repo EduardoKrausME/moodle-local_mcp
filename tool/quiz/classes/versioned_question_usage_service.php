@@ -38,11 +38,14 @@ final class versioned_question_usage_service {
      */
     private static function entry(array $a, authenticated_identity $identity): array {
         global $DB;
-        [$quiz] = quiz_service::target((int)$a["cmid"], $identity, "mod/quiz:manage");
+        [$quiz, $cm, $context] = quiz_service::target((int)$a["cmid"], $identity, "mod/quiz:manage");
+        if (!$DB->get_manager()->table_exists("question_references")) {
+            throw new api_exception("invalid_params", 400, get_string("quizversionunsupported", "mcptool_quiz"));
+        }
         $slot = $DB->get_record("quiz_slots", ["id" => (int)$a["slotid"],
             "quizid" => $quiz->id], "*", MUST_EXIST);
         $ref = $DB->get_record("question_references",
-            ["component" => "mod_quiz", "questionarea" => "slot", "itemid" => $slot->id]);
+            ["usingcontextid" => $context->id, "component" => "mod_quiz", "questionarea" => "slot", "itemid" => $slot->id]);
         if (!$ref) {
             throw new api_exception("slot_is_not_fixed_question", 409);
         }
@@ -64,18 +67,23 @@ final class versioned_question_usage_service {
                 "status" => $version->status, "name" => $q ? untrusted_content::text($q->name) : null,
                 "qtype" => $q ? $q->qtype : null];
         }
-        $conditions = ["questionbankentryid" => $ref->questionbankentryid];
+        $select = "questionbankentryid = :entry";
+        $params = ["entry" => $ref->questionbankentryid];
         if ($ref->version === null) {
-            $conditions["status"] = "ready";
+            $select .= " AND status <> :draft";
+            $params["draft"] = "draft";
         } else {
-            $conditions["version"] = $ref->version;
+            $select .= " AND version = :version";
+            $params["version"] = $ref->version;
         }
-        $effective = $DB->get_records("question_versions", $conditions, "version DESC", "id,questionid,version", 0, 1);
+        $effective = $DB->get_records_select("question_versions", $select, $params,
+            "version DESC", "id,questionid,version,status", 0, 1);
         $effective = reset($effective);
         return ["cmid" => (int)$a["cmid"], "slotid" => (int)$slot->id,
             "questionbankentryid" => (int)$ref->questionbankentryid,
             "effective_questionid" => $effective ? (int)$effective->questionid : null,
             "effective_version" => $effective ? (int)$effective->version : null,
+            "effective_status" => $effective ? $effective->status : null,
             "version_policy" => $ref->version === null ? "latest" : "fixed",
             "pinned_version" => $ref->version === null ? null : (int)$ref->version,
             "versions" => $rows, "version_limit" => 50];

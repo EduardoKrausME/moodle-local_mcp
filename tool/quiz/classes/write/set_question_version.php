@@ -62,6 +62,8 @@ final class set_question_version extends base_tool {
             "cmid" => ["type" => "integer", "minimum" => 1],
             "slotid" => ["type" => "integer", "minimum" => 1],
             "version" => ["type" => "integer", "minimum" => 1],
+            "expected_bankentryid" => ["type" => "integer", "minimum" => 1],
+            "expected_question_sha256" => ["type" => "string", "pattern" => "^[a-f0-9]{64}$"],
             "expected_layout_sha256" => ["type" => "string", "pattern" => "^[a-f0-9]{64}$"],
         ], ["cmid", "slotid", "version", "expected_layout_sha256"]);
     }
@@ -110,11 +112,20 @@ final class set_question_version extends base_tool {
             "questionbankentryid" => $reference->questionbankentryid, "version" => (int)$arguments["version"],
             "status" => "ready",
         ], "*", MUST_EXIST);
-        quiz_require_question_use((int)$version->questionid);
+        $question = \local_mcp\question\bank_service::row((int)$version->questionid);
+        quiz_compat::require_question_use($question, $identity);
+        $questionhash = quiz_compat::question_hash($question, $question);
+        if ((isset($arguments["expected_bankentryid"]) &&
+                (int)$arguments["expected_bankentryid"] !== (int)$reference->questionbankentryid) ||
+                (isset($arguments["expected_question_sha256"]) &&
+                    !hash_equals($questionhash, $arguments["expected_question_sha256"]))) {
+            throw new api_exception("question_version_conflict", 409);
+        }
         return ["cmid" => (int)$cm->id, "quizid" => (int)$quiz->id, "slotid" => (int)$slot->id,
             "questionbankentryid" => (int)$reference->questionbankentryid,
             "before" => $reference->version === null ? null : (int)$reference->version,
-            "after" => (int)$version->version, "questionid" => (int)$version->questionid];
+            "after" => (int)$version->version, "questionid" => (int)$version->questionid,
+            "question_sha256" => $questionhash, "layout_sha256" => quiz_service::layout_hash((int)$quiz->id)];
     }
 
     /**
@@ -139,9 +150,29 @@ final class set_question_version extends base_tool {
      * @return array
      */
     private function execute_locked(array $arguments, authenticated_identity $identity): array {
-        $preview = $this->preview($arguments, $identity);
-        $preview["changed"] = quiz_compat::pin_version($preview["quizid"], $preview["slotid"], $preview["after"]);
-        $preview["layout_sha256"] = quiz_service::layout_hash($preview["quizid"]);
-        return $preview;
+        global $DB;
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            $preview = $this->preview($arguments, $identity);
+            $preview["changed"] = quiz_compat::pin_version($preview["quizid"], $preview["slotid"], $preview["after"]);
+            $reference = $DB->get_record("question_references", [
+                "usingcontextid" => $this->resolve_context($arguments)->id, "component" => "mod_quiz",
+                "questionarea" => "slot", "itemid" => $preview["slotid"],
+            ], "*", MUST_EXIST);
+            $question = \local_mcp\question\bank_service::row($preview["questionid"]);
+            if ((int)$reference->version !== $preview["after"] ||
+                    (int)$reference->questionbankentryid !== $preview["questionbankentryid"] ||
+                    $question->status !== "ready" ||
+                    !hash_equals($preview["question_sha256"], quiz_compat::question_hash($question, $question))) {
+                throw new api_exception("question_version_conflict", 409);
+            }
+            $quiz = $DB->get_record("quiz", ["id" => $preview["quizid"]], "*", MUST_EXIST);
+            quiz_delete_previews($quiz);
+            $preview["layout_sha256"] = quiz_service::layout_hash($preview["quizid"]);
+            $transaction->allow_commit();
+            return $preview;
+        } catch (\Throwable $exception) {
+            $transaction->rollback($exception);
+        }
     }
 }
