@@ -128,9 +128,8 @@ final class add_question extends base_tool {
         }
         quiz_require_question_use($questionid);
         if (isset($a["version"])) {
-            if (!$DB->get_manager()->table_exists("question_references") ||
-                    !method_exists(\mod_quiz\structure::class, "update_slot_version")) {
-                throw new api_exception("invalid_params", 400, "Fixed question versions are not supported.");
+            if (!quiz_compat::supports_fixed_versions()) {
+                throw new api_exception("invalid_params", 400, get_string("quizversionunsupported", "mcptool_quiz"));
             }
             if ((int)$question->version !== (int)$a["version"]) {
                 throw new api_exception("question_version_conflict", 409);
@@ -218,13 +217,12 @@ final class add_question extends base_tool {
                 if ((int)$reference->questionbankentryid !== (int)$question->questionbankentryid) {
                     throw new api_exception("quiz_layout_changed", 409);
                 }
-                $structure = quiz_compat::structure((int)$quiz->id);
-                $structure->update_slot_version($slotid, (int)$a["version"]);
+                quiz_compat::pin_version((int)$quiz->id, $slotid, (int)$a["version"]);
             }
             quiz_compat::recompute_sumgrades((int)$quiz->id);
             $gradeitems = $DB->count_records("grade_items", $gradeparams);
             if ((float)$quiz->grade === 0.0 && $beforegradeitems === 0 && $gradeitems !== 0) {
-                throw new api_exception("invalid_params", 409, "Unexpected gradebook item for a zero-grade quiz.");
+                throw new api_exception("invalid_params", 409, get_string("quizunexpectedgradeitem", "mcptool_quiz"));
             }
             $transaction->allow_commit();
             return ["cmid" => (int)$cm->id, "quizid" => (int)$quiz->id,

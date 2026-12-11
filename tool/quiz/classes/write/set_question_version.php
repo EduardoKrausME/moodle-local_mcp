@@ -92,9 +92,8 @@ final class set_question_version extends base_tool {
         global $DB, $CFG;
         require_once($CFG->dirroot . "/mod/quiz/locallib.php");
         [$quiz, $cm, $context] = quiz_service::target((int)$arguments["cmid"], $identity, "mod/quiz:manage");
-        if (!$DB->get_manager()->table_exists("question_references") ||
-                !method_exists(\mod_quiz\structure::class, "update_slot_version")) {
-            throw new api_exception("invalid_params", 400, "Fixed question versions are unavailable.");
+        if (!quiz_compat::supports_fixed_versions()) {
+            throw new api_exception("invalid_params", 400, get_string("quizversionunsupported", "mcptool_quiz"));
         }
         if (quiz_has_attempts($quiz->id)) {
             throw new api_exception("quiz_has_attempts", 409);
@@ -141,8 +140,7 @@ final class set_question_version extends base_tool {
      */
     private function execute_locked(array $arguments, authenticated_identity $identity): array {
         $preview = $this->preview($arguments, $identity);
-        $structure = quiz_compat::structure($preview["quizid"]);
-        $preview["changed"] = $structure->update_slot_version($preview["slotid"], $preview["after"]);
+        $preview["changed"] = quiz_compat::pin_version($preview["quizid"], $preview["slotid"], $preview["after"]);
         $preview["layout_sha256"] = quiz_service::layout_hash($preview["quizid"]);
         return $preview;
     }

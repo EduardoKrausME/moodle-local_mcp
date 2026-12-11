@@ -47,7 +47,7 @@ final class quiz_service {
         $factory = \core\lock\lock_config::get_lock_factory("local_mcp");
         $lock = $factory->get_lock("quiz_" . $key, 5);
         if (!$lock) {
-            throw new api_exception("quiz_layout_changed", 409, "Quiz is busy.");
+            throw new api_exception("quiz_layout_changed", 409, get_string("quizbusy", "mcptool_quiz"));
         }
         try {
             return $operation();

@@ -35,6 +35,7 @@ use local_mcp\security\authenticated_identity;
  * @covers \mcptool_quiz\quiz_service
  * @covers \mcptool_quiz\quiz_audit_service
  * @covers \mcptool_quiz\quiz_review_service
+ * @covers \mcptool_quiz\quiz_compat
  * @covers \mcptool_quiz\quiz_feedback_service
  * @covers \mcptool_quiz\write\set_section_shuffle
  * @covers \mcptool_quiz\write\set_question_version
@@ -233,8 +234,7 @@ final class quiz_tools_test extends advanced_testcase {
      */
     public function test_fixed_question_version_in_ungraded_quiz(): void {
         global $DB, $USER;
-        if (!$DB->get_manager()->table_exists("question_references") ||
-                !method_exists(\mod_quiz\structure::class, "update_slot_version")) {
+        if (!quiz_compat::supports_fixed_versions()) {
             $this->markTestSkipped("Native slot version selection is unavailable.");
         }
         $this->resetAfterTest();

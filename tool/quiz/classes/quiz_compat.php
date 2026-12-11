@@ -68,4 +68,50 @@ final class quiz_compat {
         $quiz = $DB->get_record('quiz', ['id' => $quizid], '*', MUST_EXIST);
         quiz_save_best_grade($quiz, $userid);
     }
+
+    /**
+     * Check whether native fixed question versions are supported.
+     *
+     * @return bool
+     */
+    public static function supports_fixed_versions(): bool {
+        global $DB;
+        return $DB->get_manager()->table_exists("question_references") &&
+            (method_exists(\mod_quiz\structure::class, "update_slot_version") ||
+                class_exists(\mod_quiz\external\submit_question_version::class));
+    }
+
+    /**
+     * Select the exact version using the available native quiz API.
+     *
+     * The caller must already have verified the quiz, slot, reference, question
+     * capability, ready version and absence of attempts.
+     *
+     * @param int $quizid Native quiz ID.
+     * @param int $slotid Native slot ID.
+     * @param int $version Native question version.
+     * @return bool Whether the reference changed.
+     */
+    public static function pin_version(int $quizid, int $slotid, int $version): bool {
+        global $DB;
+        $DB->get_record("quiz_slots", ["id" => $slotid, "quizid" => $quizid], "id", MUST_EXIST);
+        $reference = $DB->get_record("question_references", [
+            "component" => "mod_quiz", "questionarea" => "slot", "itemid" => $slotid,
+        ], "*", MUST_EXIST);
+        if ($reference->version !== null && (int)$reference->version === $version) {
+            return false;
+        }
+        if (method_exists(\mod_quiz\structure::class, "update_slot_version")) {
+            return self::structure($quizid)->update_slot_version($slotid, $version);
+        }
+        if (class_exists(\mod_quiz\external\submit_question_version::class)) {
+            $result = \mod_quiz\external\submit_question_version::execute($slotid, $version);
+            if (!empty($result["result"]) &&
+                    (int)$DB->get_field("question_references", "version", ["id" => $reference->id]) === $version) {
+                return true;
+            }
+        }
+        throw new \local_mcp\exception\api_exception("invalid_params", 409,
+            get_string("quizversionnotpersisted", "mcptool_quiz"));
+    }
 }

@@ -151,7 +151,7 @@ final class create_activity extends activity_create_base {
                  WHERE q.course = :course AND cm.section = :section AND q.name = :name",
                 ["module" => "quiz", "course" => (int)$arguments["courseid"],
                     "section" => $section->id, "name" => $preview["name"]])) {
-            throw new api_exception("invalid_params", 409, "A quiz with this name already exists in the section.");
+            throw new api_exception("invalid_params", 409, get_string("quizduplicatename", "mcptool_quiz"));
         }
         $gradeitems = $DB->get_records("grade_items", ["courseid" => (int)$arguments["courseid"]], "id ASC",
             "id,itemtype,itemmodule,iteminstance,gradetype,grademax,hidden,categoryid");
@@ -160,7 +160,7 @@ final class create_activity extends activity_create_base {
         ]));
         if (isset($arguments["expected_plan_sha256"]) &&
                 !hash_equals($preview["plan_sha256"], $arguments["expected_plan_sha256"])) {
-            throw new api_exception("quiz_layout_changed", 409, "Quiz creation plan changed.");
+            throw new api_exception("quiz_layout_changed", 409, get_string("quizplanchanged", "mcptool_quiz"));
         }
         return $preview;
     }
@@ -205,7 +205,7 @@ final class create_activity extends activity_create_base {
             ]);
             if (isset($arguments["grade"]) && (float)$arguments["grade"] === 0.0 &&
                     $result["gradebook_item_count"] !== 0) {
-                throw new api_exception("invalid_params", 409, "Unexpected gradebook item for a zero-grade quiz.");
+                throw new api_exception("invalid_params", 409, get_string("quizunexpectedgradeitem", "mcptool_quiz"));
             }
             $result["shufflequestions"] = (bool)($arguments["shufflequestions"] ?? false);
             $transaction->allow_commit();

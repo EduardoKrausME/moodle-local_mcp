@@ -90,13 +90,13 @@ final class quiz_review_service {
             $requested = (array)($input[$period] ?? []);
             $mask = self::mask($period);
             if ($mask === null) {
-                throw new api_exception("invalid_params", 400, "Review periods are unavailable on this Moodle version.");
+                throw new api_exception("invalid_params", 400, get_string("quizreviewunsupported", "mcptool_quiz"));
             }
             foreach (self::FIELDS as $field) {
                 $property = "review" . $field;
                 if (!isset($columns[$property])) {
                     if (array_key_exists($field, $requested)) {
-                        throw new api_exception("invalid_params", 400, "Unsupported review option: " . $field);
+                        throw new api_exception("invalid_params", 400, get_string("quizreviewoptionunsupported", "mcptool_quiz", $field));
                     }
                     continue;
                 }
@@ -104,18 +104,41 @@ final class quiz_review_service {
                     : ($existing !== null && (((int)$existing->$property & $mask) !== 0));
             }
         }
+        foreach ($review as $period => $options) {
+            $requested = (array)($input[$period] ?? []);
+            if (!empty($options["marks"]) && array_key_exists("maxmarks", $options) && !$options["maxmarks"]) {
+                if (!empty($requested["marks"]) && !array_key_exists("maxmarks", $requested)) {
+                    $review[$period]["maxmarks"] = true;
+                } else if (array_key_exists("maxmarks", $requested) && !$requested["maxmarks"] &&
+                        empty($requested["marks"])) {
+                    $review[$period]["marks"] = false;
+                } else {
+                    throw new api_exception("invalid_params", 400, get_string("quizreviewmarksrequiremax", "mcptool_quiz"));
+                }
+            }
+            if ($period !== "during" && empty($options["attempt"])) {
+                foreach (["correctness", "specificfeedback", "generalfeedback", "rightanswer"] as $field) {
+                    if (!empty($requested[$field])) {
+                        throw new api_exception("invalid_params", 400, get_string("quizreviewrequiresattempt", "mcptool_quiz"));
+                    }
+                    if (array_key_exists("attempt", $requested) && !$requested["attempt"]) {
+                        $review[$period][$field] = false;
+                    }
+                }
+            }
+        }
         if (isset($input["during"]) && array_key_exists("attempt", (array)$input["during"]) &&
                 !$review["during"]["attempt"]) {
-            throw new api_exception("invalid_params", 400, "Attempt review during the attempt cannot be disabled.");
+            throw new api_exception("invalid_params", 400, get_string("quizreviewattemptrequired", "mcptool_quiz"));
         }
         $review["during"]["attempt"] = true;
         if (!empty($review["during"]["overallfeedback"])) {
-            throw new api_exception("invalid_params", 400, "Overall feedback cannot be shown during an attempt.");
+            throw new api_exception("invalid_params", 400, get_string("quizreviewoverallfeedbackduring", "mcptool_quiz"));
         }
         if ($behaviour === "deferredfeedback") {
             foreach (["correctness", "marks", "specificfeedback", "generalfeedback", "rightanswer"] as $field) {
                 if (!empty($review["during"][$field])) {
-                    throw new api_exception("invalid_params", 400, "Deferred feedback is unavailable during the attempt.");
+                    throw new api_exception("invalid_params", 400, get_string("quizreviewdeferredduring", "mcptool_quiz"));
                 }
             }
         }
