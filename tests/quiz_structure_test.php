@@ -48,9 +48,6 @@ final class quiz_structure_test extends advanced_testcase {
      */
     public function test_fixed_question_version_in_ungraded_quiz(): void {
         global $DB, $USER;
-        if (!quiz_compat::supports_fixed_versions()) {
-            $this->markTestSkipped("Native slot version selection is unavailable.");
-        }
         $this->resetAfterTest();
         $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course();
@@ -71,6 +68,17 @@ final class quiz_structure_test extends advanced_testcase {
         $tool = new \mcptool_quiz\write\add_question();
         $args = ["cmid" => $quiz["cmid"], "questionid" => $question["questionid"],
             "version" => $question["version"]];
+        if (!quiz_compat::supports_fixed_versions()) {
+            // Older Moodle has no native immutable reference: verify the explicit rejection.
+            try {
+                $tool->preview($args, $identity);
+                $this->fail("Unsupported fixed question version was accepted.");
+            } catch (api_exception $exception) {
+                $this->assertSame("invalid_params", $exception->machinecode);
+                $this->assertSame(0, $DB->count_records("quiz_slots", ["quizid" => $quiz["instanceid"]]));
+            }
+            return;
+        }
         $preview = $tool->preview($args, $identity);
         $this->assertEquals($question["questionid"], $preview["effective_questionid"]);
         $this->assertSame(1, preg_match("/^[a-f0-9]{64}$/", $preview["question_sha256"]));
@@ -192,6 +200,13 @@ final class quiz_structure_test extends advanced_testcase {
         }
         $result = $tool->execute($args + ["expected_question_sha256" => $preview["question_sha256"]], $identity);
         $this->assertSame(0, $result["gradebook_item_count"]);
+        try {
+            $tool->preview($args, $identity);
+            $this->fail("Duplicate question preview was accepted.");
+        } catch (api_exception $exception) {
+            $this->assertSame("question_already_in_quiz", $exception->machinecode);
+            $this->assertSame(1, $DB->count_records("quiz_slots", ["quizid" => $quiz["instanceid"]]));
+        }
         $generator = $this->getDataGenerator()->get_plugin_generator("mod_quiz");
         $this->setUser($student);
         $attempt = $generator->create_attempt($quiz["instanceid"], $student->id);
@@ -206,6 +221,12 @@ final class quiz_structure_test extends advanced_testcase {
         $this->assertStringContainsString("Practice feedback",
             $attemptobj->get_overall_feedback(quiz_rescale_grade($attemptobj->get_sum_marks(), $record, false)));
         $this->setAdminUser();
+        try {
+            quiz_service::update_preview(["cmid" => $quiz["cmid"], "shuffleanswers" => true], $identity);
+            $this->fail("An existing attempt did not block a pedagogical update.");
+        } catch (api_exception $exception) {
+            $this->assertSame("quiz_has_attempts", $exception->machinecode);
+        }
         $layout = quiz_service::slots(["cmid" => $quiz["cmid"]], $identity);
         $shuffle = new \mcptool_quiz\write\set_section_shuffle();
         $this->expectException(api_exception::class);

@@ -86,7 +86,7 @@ final class quiz_review_service {
         $columns = $DB->get_columns("quiz");
         $review = [];
         $input = (array)$input;
-        foreach (self::PERIODS as $period => $suffix) {
+        foreach (array_keys(self::PERIODS) as $period) {
             $requested = (array)($input[$period] ?? []);
             $mask = self::mask($period);
             if ($mask === null) {

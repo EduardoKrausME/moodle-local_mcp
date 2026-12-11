@@ -49,7 +49,7 @@ final class quiz_confirmation_test extends advanced_testcase {
         $call = new \ReflectionMethod(\local_mcp\protocol\mcp_server::class, "call_tool");
         $call->setAccessible(true);
         $args = ["courseid" => (int)$course->id, "sectionnum" => 0, "name" => "Confirmed quiz",
-            "grade" => 0, "visible" => false, "prevent_duplicate" => true];
+            "grade" => 0, "visible" => false];
         $access = "quiz-test-access";
         $before = $DB->count_records("quiz", ["course" => $course->id]);
         $dry = $call->invoke($server, "quiz_create_activity", $args, ["dry_run" => true], $identity, $access);
@@ -62,8 +62,14 @@ final class quiz_confirmation_test extends advanced_testcase {
         $result = $call->invoke($server, "quiz_create_activity", $confirmed, [], $identity, $access);
         $this->assertFalse($result["visible"]);
         $this->assertSame($before + 1, $DB->count_records("quiz", ["course" => $course->id]));
-        $this->expectException(api_exception::class);
-        $call->invoke($server, "quiz_create_activity", $confirmed, [], $identity, $access);
+        try {
+            $call->invoke($server, "quiz_create_activity", $confirmed, [], $identity, $access);
+            $this->fail("A consumed confirmation token was accepted.");
+        } catch (api_exception $exception) {
+            $this->assertSame("confirmation_expired", $exception->machinecode);
+            $this->assertSame("used", $exception->details["reason"]);
+            $this->assertSame($before + 1, $DB->count_records("quiz", ["course" => $course->id]));
+        }
     }
 
     /**
@@ -87,6 +93,8 @@ final class quiz_confirmation_test extends advanced_testcase {
                 [], $identity, $access);
             $this->fail("An obsolete approval must not create a quiz.");
         } catch (api_exception $exception) {
+            $this->assertSame("confirmation_expired", $exception->machinecode);
+            $this->assertSame("arguments_mismatch", $exception->details["reason"]);
             $this->assertFalse($DB->record_exists("quiz", ["course" => $course->id, "name" => "Stale quiz"]));
         }
     }

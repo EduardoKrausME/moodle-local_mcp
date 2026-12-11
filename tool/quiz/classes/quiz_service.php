@@ -107,7 +107,7 @@ final class quiz_service {
      */
     public static function slots(array $a, authenticated_identity $identity): array {
         global $CFG, $DB;
-        [$quiz, $cm, $context] = self::target((int)$a["cmid"], $identity, "mod/quiz:manage");
+        [$quiz, $cm] = self::target((int)$a["cmid"], $identity, "mod/quiz:manage");
         require_once($CFG->dirroot . "/mod/quiz/locallib.php");
         $structure = quiz_compat::structure((int)$quiz->id);
         $items = [];
@@ -175,7 +175,7 @@ final class quiz_service {
         [$quiz] = self::target((int)$a["cmid"], $identity, "mod/quiz:manage");
         $changes = self::update_changes($quiz, $a);
         $before = [];
-        foreach ($changes as $field => $value) {
+        foreach (array_keys($changes) as $field) {
             $before[$field] = $field === "overallfeedback" ? quiz_feedback_service::preview((int)$quiz->id)
                 : $quiz->$field;
         }

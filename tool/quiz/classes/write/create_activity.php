@@ -121,8 +121,8 @@ final class create_activity extends activity_create_base {
         $info->showuserpicture = 0;
         // Legacy quiz grade-item creation reads these before loading the database record.
         $info->decimalpoints = (int)(get_config("quiz", "decimalpoints") ?: 0);
-        $questiondecimalpoints = get_config("quiz", "questiondecimalpoints");
-        $info->questiondecimalpoints = $questiondecimalpoints === false ? -1 : (int)$questiondecimalpoints;
+        $questiondp = get_config("quiz", "questiondecimalpoints");
+        $info->questiondecimalpoints = $questiondp === false ? -1 : (int)$questiondp;
     }
 
     /**

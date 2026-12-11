@@ -128,6 +128,9 @@ final class add_question extends base_tool {
             throw new api_exception("question_not_ready", 400);
         }
         quiz_require_question_use($questionid);
+        if ($this->already_attached((int)$quiz->id, $question)) {
+            throw new api_exception("question_already_in_quiz", 409);
+        }
         if (isset($a["version"])) {
             if (!quiz_compat::supports_fixed_versions()) {
                 throw new api_exception("invalid_params", 400, get_string("quizversionunsupported", "mcptool_quiz"));
@@ -155,6 +158,27 @@ final class add_question extends base_tool {
             throw new api_exception("question_version_conflict", 409);
         }
         return [$cm, $quiz, $questionid, $effective, $questionhash];
+    }
+
+    /**
+     * Apply the same duplicate rule as native quiz_add_quiz_question in preview.
+     *
+     * @param int $quizid Native quiz ID.
+     * @param object $question Question bank record.
+     * @return bool
+     */
+    private function already_attached(int $quizid, object $question): bool {
+        global $DB;
+        if (!$DB->get_manager()->table_exists("question_references")) {
+            return $DB->record_exists("quiz_slots", ["quizid" => $quizid, "questionid" => $question->id]);
+        }
+        return $DB->record_exists_sql(
+            "SELECT s.id FROM {quiz_slots} s
+               JOIN {question_references} r ON r.itemid = s.id
+              WHERE s.quizid = :quizid AND r.component = :component
+                AND r.questionarea = :area AND r.questionbankentryid = :entryid",
+            ["quizid" => $quizid, "component" => "mod_quiz", "area" => "slot",
+                "entryid" => $question->questionbankentryid]);
     }
 
     /**
