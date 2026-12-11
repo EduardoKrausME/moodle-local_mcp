@@ -86,6 +86,10 @@ final class quiz_audit_service {
 
         $facts["quiz.visible"] = (bool)$cm->visible;
         $facts["quiz.completion"] = (int)$cm->completion;
+        $facts["quiz.visibleoncoursepage"] = (bool)$cm->visibleoncoursepage;
+        $facts["quiz.sectionvisible"] = (bool)$cm->get_section_info()->visible;
+        $facts["quiz.completion_requireview"] = (bool)$cm->completionview;
+        $facts["quiz.completion_requiregrade"] = $cm->completiongradeitemnumber !== null;
         $facts["quiz.gradebook_item_count"] = $DB->count_records("grade_items", [
             "courseid" => $course->id, "itemtype" => "mod", "itemmodule" => "quiz", "iteminstance" => $quiz->id,
         ]);
@@ -157,6 +161,16 @@ final class quiz_audit_service {
             }
         }
 
+        $facts["quiz.review_question_feedback_available"] = false;
+        foreach (["immediately_after", "later_while_open", "after_close"] as $period) {
+            if ($period === "after_close" && !$quiz->timeclose) {
+                continue;
+            }
+            if ($facts["quiz.review_attempt_" . $period] &&
+                    ($facts["quiz.review_specificfeedback_" . $period] || $facts["quiz.review_generalfeedback_" . $period])) {
+                $facts["quiz.review_question_feedback_available"] = true;
+            }
+        }
         ksort($facts);
         $hashpayload = [
             "cmid" => (int)$cm->id,

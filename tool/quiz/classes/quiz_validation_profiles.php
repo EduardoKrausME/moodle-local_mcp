@@ -63,6 +63,11 @@ final class quiz_validation_profiles {
         "quiz.review_feedback_immediately_after",
         "quiz.visible",
         "quiz.completion",
+        "quiz.visibleoncoursepage",
+        "quiz.sectionvisible",
+        "quiz.completion_requireview",
+        "quiz.completion_requiregrade",
+        "quiz.review_question_feedback_available",
         "quiz.gradebook_item_count",
         "quiz.overallfeedback_count",
         "quiz.has_overallfeedback",
@@ -277,6 +282,18 @@ final class quiz_validation_profiles {
                 throw new api_exception("invalid_params", 400, "Unknown quiz validation profile.");
             }
             $profile = $builtin[$id];
+            // Keep the original default and allow opt-in to the corrected formative recommendation.
+            if ($id === "formative" && $requestedversion === "1.1.0") {
+                $profile["version"] = "1.1.0";
+                $profile["recommendations"][0] = [
+                    "id" => "question_feedback_available",
+                    "fact" => "quiz.review_question_feedback_available",
+                    "operator" => "equals",
+                    "value" => true,
+                    "reason" => get_string("validation_rule_question_feedback_available_reason", "mcptool_quiz"),
+                    "recommendation" => get_string("validation_rule_question_feedback_available_recommendation", "mcptool_quiz"),
+                ];
+            }
             if ($requestedversion !== "" && $requestedversion !== $profile["version"]) {
                 throw new api_exception("invalid_params", 400,
                     "The requested built-in profile version is not available.",

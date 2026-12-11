@@ -65,6 +65,8 @@ final class create_activity extends activity_create_base {
             "shufflequestions" => ["type" => "boolean"],
             "prevent_duplicate" => ["type" => "boolean",
                 "description" => "Reject an existing quiz with the same name in this course section."],
+            "beforecmid" => ["type" => "integer", "minimum" => 1],
+            "aftercmid" => ["type" => "integer", "minimum" => 1],
             "expected_plan_sha256" => ["type" => "string", "pattern" => "^[a-f0-9]{64}$"],
             "preferredbehaviour" => ["type" => "string", "enum" => ["deferredfeedback", "immediatefeedback", "interactive"]],
             "overallfeedback" => ["type" => "string", "maxLength" => 30000,
@@ -199,6 +201,8 @@ final class create_activity extends activity_create_base {
         $this->configure($info, $arguments, $identity);
         $preview["visible"] = $preview["visible"] ?? (bool)$section->visible;
         $preview["sectionid"] = (int)$section->id;
+        $preview["position"] = \local_mcp\course\activity_position_service::position(
+            (int)$course->id, $arguments, $identity);
         $preview["settings"] = (array)$info;
         $preview["settings"]["completion"] = (int)($info->completion ?? 0);
         $preview["settings"]["completionview"] = (int)($info->completionview ?? 0);
@@ -238,10 +242,21 @@ final class create_activity extends activity_create_base {
      * @return array
      */
     public function execute(array $arguments, authenticated_identity $identity): array {
-        $key = "course_" . (int)$arguments["courseid"] . "_section_" . (int)$arguments["sectionnum"];
-        return \mcptool_quiz\quiz_service::with_lock($key, function() use ($arguments, $identity): array {
+        $courseid = (int)$arguments["courseid"];
+        $factory = \core\lock\lock_config::get_lock_factory("local_mcp");
+        // Share the course positioning lock with move_activity.
+        $lock = $factory->get_lock("activity_position_" . $courseid, 5);
+        if (!$lock) {
+            throw new api_exception("activity_position_busy", 409);
+        }
+        try {
+            if (method_exists(\course_modinfo::class, "clear_instance_cache")) {
+                \course_modinfo::clear_instance_cache($courseid);
+            }
             return $this->execute_locked($arguments, $identity);
-        });
+        } finally {
+            $lock->release();
+        }
     }
 
     /**
@@ -257,6 +272,22 @@ final class create_activity extends activity_create_base {
         $transaction = $DB->start_delegated_transaction();
         try {
             $result = parent::execute($arguments, $identity);
+            $position = $plan["position"];
+            $expected = $position["sequence"];
+            array_splice($expected, $position["index"], 0, [(int)$result["cmid"]]);
+            if ($position["beforecmid"] !== null) {
+                \local_mcp\course\activity_position_service::move_under_lock([
+                    "cmid" => (int)$result["cmid"], "beforecmid" => $position["beforecmid"],
+                    "sectionnum" => $position["sectionnum"],
+                ], $identity);
+            }
+            $sequence = $DB->get_field("course_sections", "sequence", ["id" => $position["sectionid"]], MUST_EXIST);
+            $actual = array_map("intval", array_filter(explode(",", (string)$sequence), "strlen"));
+            if ($expected !== $actual) {
+                throw new api_exception("activity_position_mismatch", 409);
+            }
+            $result["position"] = ["sectionid" => $position["sectionid"], "sectionnum" => $position["sectionnum"],
+                "beforecmid" => $position["beforecmid"], "aftercmid" => $position["aftercmid"]];
             $cm = $DB->get_record("course_modules", ["id" => $result["cmid"]], "*", MUST_EXIST);
             if ((bool)$cm->visible !== $plan["visible"] || (int)$cm->section !== $plan["sectionid"]) {
                 throw new api_exception("quiz_layout_changed", 409, get_string("quizplanchanged", "mcptool_quiz"));

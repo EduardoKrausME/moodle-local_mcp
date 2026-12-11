@@ -77,3 +77,7 @@ $string['validation_rule_questions_present_reason'] = 'Um questionário sem ques
 $string['validation_rule_questions_present_recommendation'] = 'Adicione ou selecione ao menos uma questão antes de disponibilizar o questionário.';
 $string['validation_rule_time_limit_reason'] = 'Um limite de tempo pode ser relevante em alguns fluxos de certificação.';
 $string['validation_rule_time_limit_recommendation'] = 'Confirme se a instituição ou o desenho da avaliação exige um limite de tempo.';
+
+$string['validation_rule_question_feedback_available_reason'] = 'O feedback específico ou geral das questões deve ser configurado em um período de revisão alcançável.';
+
+$string['validation_rule_question_feedback_available_recommendation'] = 'Habilite a revisão da tentativa e o feedback específico ou geral imediatamente após o envio ou em um período posterior alcançável.';

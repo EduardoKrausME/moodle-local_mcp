@@ -157,14 +157,20 @@ final class activity_position_service {
             if (method_exists(\course_modinfo::class, "clear_instance_cache")) {
                 \course_modinfo::clear_instance_cache($initial["courseid"]);
             }
-            return self::move_locked($arguments, $identity);
+            return self::move_under_lock($arguments, $identity);
         } finally {
             $lock->release();
         }
     }
 
-    /** Execute one verified movement under the course-specific lock. */
-    private static function move_locked(array $arguments, authenticated_identity $identity): array {
+    /**
+     * Execute a verified movement; the caller must already hold the course positioning lock.
+     *
+     * @param array $arguments Move input.
+     * @param authenticated_identity $identity Acting user.
+     * @return array Verified position.
+     */
+    public static function move_under_lock(array $arguments, authenticated_identity $identity): array {
         global $DB;
         $plan = self::move_preview($arguments, $identity);
         $transaction = $DB->start_delegated_transaction();

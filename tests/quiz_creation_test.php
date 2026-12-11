@@ -306,4 +306,40 @@ final class quiz_creation_test extends advanced_testcase {
         }
         $this->assertSame(0, $DB->count_records("quiz", ["course" => $course->id]));
     }
+
+    /**
+     * A preview identifies the exact position and creation preserves the surrounding modules.
+     */
+    public function test_create_quiz_between_existing_activities(): void {
+        global $DB, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $first = $this->getDataGenerator()->create_module("label", ["course" => $course->id, "section" => 0]);
+        $second = $this->getDataGenerator()->create_module("label", ["course" => $course->id, "section" => 0]);
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $tool = new \mcptool_quiz\write\create_activity();
+        $args = ["courseid" => $course->id, "sectionnum" => 0, "name" => "Positioned quiz",
+            "visible" => false, "grade" => 0, "aftercmid" => $first->cmid];
+        $plan = $tool->preview($args, $identity);
+        $this->assertEquals($second->cmid, $plan["position"]["beforecmid"]);
+        $this->assertSame($plan, $tool->preview($args, $identity));
+        $result = $tool->execute($args + ["expected_plan_sha256" => $plan["plan_sha256"]], $identity);
+        $expected = $plan["position"]["sequence"];
+        array_splice($expected, $plan["position"]["index"], 0, [$result["cmid"]]);
+        $actual = $DB->get_field("course_sections", "sequence", ["id" => $plan["sectionid"]], MUST_EXIST);
+        $this->assertSame($expected, array_map("intval", explode(",", $actual)));
+        $this->assertFalse($result["visible"]);
+        $list = new \local_mcp\read\tool\get_quizzes();
+        $rows = $list->execute(["courseid" => $course->id, "includehidden" => true], $identity);
+        $this->assertCount(1, $rows["quizzes"]);
+        $this->assertFalse($rows["quizzes"][0]["visible"]);
+        $student = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($student->id, $course->id, "student");
+        $this->setUser($student);
+        $studentidentity = new authenticated_identity($student->id, "test", ["mcp:read"]);
+        $this->assertSame([], $list->execute(["courseid" => $course->id], $studentidentity)["quizzes"]);
+        $this->expectException(api_exception::class);
+        $list->execute(["courseid" => $course->id, "includehidden" => true], $studentidentity);
+    }
 }

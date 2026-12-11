@@ -56,7 +56,7 @@ final class get_quizzes extends base_tool {
      * @return string Return value.
      */
     public function get_description(): string {
-        return 'List quiz activities visible in a course.';
+        return 'List accessible quizzes; administrative mode includes explicit visibility and section metadata.';
     }
 
     /**
@@ -74,7 +74,8 @@ final class get_quizzes extends base_tool {
      * @return array Return value.
      */
     public function get_input_schema(): array {
-        return $this->object_schema(['courseid' => ['type' => 'integer', 'minimum' => 1]], ['courseid']);
+        return $this->object_schema(['courseid' => ['type' => 'integer', 'minimum' => 1],
+            "includehidden" => ["type" => "boolean", "default" => false]], ['courseid']);
     }
 
     /**
@@ -95,15 +96,33 @@ final class get_quizzes extends base_tool {
      * @return array Return value.
      */
     public function execute(array $arguments, authenticated_identity $identity): array {
+        global $DB;
         $course = get_course((int)$arguments['courseid']);
+        $administrative = !empty($arguments["includehidden"]);
+        if ($administrative && !has_capability("moodle/course:manageactivities",
+                context_course::instance($course->id), $identity->userid)) {
+            throw new \local_mcp\exception\api_exception("permission_denied", 403);
+        }
         $modinfo = get_fast_modinfo($course, $identity->userid);
         $out = [];
         foreach ($modinfo->get_instances_of('quiz') as $cm) {
             if (!$cm->uservisible) {
                 continue;
             }
-            $out[] = ['cmid' => (int)$cm->id, 'instanceid' => (int)$cm->instance, 'name' => $cm->name, 'url' => ($cm->url === null ? null : $cm->url->out(false))];
+            $row = ['cmid' => (int)$cm->id, 'instanceid' => (int)$cm->instance, 'name' => $cm->name,
+                'url' => ($cm->url === null ? null : $cm->url->out(false))];
+            if ($administrative) {
+                if (!has_capability("mod/quiz:manage", $cm->get_context(), $identity->userid)) {
+                    continue;
+                }
+                $row += ["visible" => (bool)$cm->visible, "uservisible" => (bool)$cm->uservisible,
+                    "visibleoncoursepage" => (bool)$cm->visibleoncoursepage, "sectionnum" => (int)$cm->sectionnum,
+                    "sectionvisible" => (bool)$cm->get_section_info()->visible];
+                $row["grade"] = (float)$DB->get_field("quiz", "grade", ["id" => $cm->instance], MUST_EXIST);
+                $row["question_count"] = $DB->count_records("quiz_slots", ["quizid" => $cm->instance]);
+            }
+            $out[] = $row;
         }
-        return ['quizzes' => $out];
+        return $administrative ? ["quizzes" => $out, "scope" => "authorized_manageable_quizzes"] : ["quizzes" => $out];
     }
 }

@@ -42,6 +42,7 @@ final class quiz_validation_service {
         $facts = (array)($snapshot["facts"] ?? []);
         $results = [];
         $summary = array_fill_keys(self::STATUSES, 0);
+        $requiredunchecked = false;
 
         foreach (["required", "recommendations"] as $group) {
             foreach ($profile[$group] as $rule) {
@@ -59,6 +60,9 @@ final class quiz_validation_service {
                 }
 
                 $summary[$status]++;
+                if ($group === "required" && $status === "not_checked") {
+                    $requiredunchecked = true;
+                }
                 $result = [
                     "id" => $rule["id"],
                     "category" => $group,
@@ -84,12 +88,19 @@ final class quiz_validation_service {
         $status = "pass";
         if ($summary["fail"] > 0) {
             $status = "fail";
+        } else if ($requiredunchecked) {
+            $status = "not_checked";
         } else if ($summary["warning"] > 0) {
             $status = "warning";
         } else if ($summary["not_checked"] > 0) {
             $status = "not_checked";
         }
 
+        // Bind the report to the actual declarative rule set, not only its version label.
+        $profilehash = \local_mcp\security\confirmation_service::args_hash([
+            "id" => $profile["id"], "version" => $profile["version"],
+            "required" => $profile["required"], "recommendations" => $profile["recommendations"],
+        ]);
         return [
             "tool" => "quiz_validate",
             "cmid" => (int)$snapshot["cmid"],
@@ -100,6 +111,7 @@ final class quiz_validation_service {
                 "title" => $profile["title"],
                 "description" => $profile["description"],
                 "source" => $profile["source"],
+                "rules_sha256" => $profilehash,
             ],
             "status" => $status,
             "summary" => $summary,
@@ -200,6 +212,10 @@ final class quiz_validation_service {
         $sources = [
             "quiz.visible" => "course_modules",
             "quiz.completion" => "course_modules",
+            "quiz.visibleoncoursepage" => "course_modules",
+            "quiz.sectionvisible" => "course_sections",
+            "quiz.completion_requireview" => "course_modules",
+            "quiz.completion_requiregrade" => "course_modules",
             "quiz.shufflequestions" => "quiz_sections",
             "quiz.gradebook_item_count" => "grade_items",
             "quiz.overallfeedback_count" => "quiz_feedback",

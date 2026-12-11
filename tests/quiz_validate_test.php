@@ -404,4 +404,39 @@ final class quiz_validate_test extends advanced_testcase {
         $this->expectException(api_exception::class);
         $tool->execute(["cmid" => $module->cmid, "profile" => "formative"], $identity);
     }
+
+    /**
+     * The new formative revision is opt-in and does not replace the old profile.
+     */
+    public function test_formative_feedback_profile_version(): void {
+        $original = quiz_validation_profiles::resolve(["profile" => "formative"]);
+        $updated = quiz_validation_profiles::resolve(["profile" => "formative", "profile_version" => "1.1.0"]);
+        $this->assertSame("1.0.0", $original["version"]);
+        $this->assertSame("1.1.0", $updated["version"]);
+        $this->assertSame("quiz.review_question_feedback_available", $updated["recommendations"][0]["fact"]);
+        $this->assertSame($original["required"], $updated["required"]);
+    }
+
+    /**
+     * Required unknown facts must not be masked by an advisory warning.
+     */
+    public function test_unchecked_required_rule_has_priority_over_warning(): void {
+        $profile = quiz_validation_profiles::resolve([
+            "profile" => "custom", "profile_version" => "1.0.0",
+            "rules" => [
+                "required" => [["id" => "required_pinned", "fact" => "quiz.all_questions_version_pinned",
+                    "operator" => "equals", "value" => true, "reason" => "Require fixed versions."]],
+                "recommendations" => [["id" => "practice", "fact" => "quiz.attempts",
+                    "operator" => "equals", "value" => 0, "reason" => "Allow practice."]],
+            ],
+        ]);
+        $snapshot = ["cmid" => 1, "quizid" => 1, "captured_at" => 1, "state_sha256" => str_repeat("0", 64),
+            "facts" => ["quiz.all_questions_version_pinned" => null, "quiz.attempts" => 1]];
+        $report = \mcptool_quiz\quiz_validation_service::evaluate($snapshot, $profile);
+        $this->assertSame("not_checked", $report["status"]);
+        $this->assertSame(1, $report["summary"]["not_checked"]);
+        $this->assertSame(1, $report["summary"]["warning"]);
+        $this->assertSame($report["profile"]["rules_sha256"],
+            \mcptool_quiz\quiz_validation_service::evaluate($snapshot, $profile)["profile"]["rules_sha256"]);
+    }
 }
