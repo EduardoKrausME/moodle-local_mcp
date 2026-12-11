@@ -713,6 +713,9 @@ final class mcp_server {
                     "quiz_create_activity" => "plan_sha256"];
                 $quizhashfield = $hashfields[$name];
                 $confirmationarguments["_quiz_state_sha256"] = $quizpreview[$quizhashfield];
+                if ($name === "quiz_add_question") {
+                    $confirmationarguments["_quiz_question_sha256"] = $quizpreview["question_sha256"];
+                }
             }
             if ($confirmation === '') {
                 $preview = $positionpreview ?? $replacementpreview ?? $metadatapreview ?? $quizpreview
@@ -755,6 +758,9 @@ final class mcp_server {
             }
             if ($quizpreview !== null) {
                 $arguments["expected_" . $quizhashfield] = $quizpreview[$quizhashfield];
+                if ($name === "quiz_add_question") {
+                    $arguments["expected_question_sha256"] = $quizpreview["question_sha256"];
+                }
             }
             diagnostics::event('confirmation_accepted', [
                 'tool' => $name, 'userid' => $identity->userid,

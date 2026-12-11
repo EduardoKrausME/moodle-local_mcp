@@ -88,6 +88,7 @@ final class add_question extends base_tool {
             "version" => ["type" => "integer", "minimum" => 1,
                 "description" => "Pin the supplied question ID to this exact bank version."],
             "expected_layout_sha256" => ["type" => "string", "pattern" => "^[a-f0-9]{64}$"],
+            "expected_question_sha256" => ["type" => "string", "pattern" => "^[a-f0-9]{64}$"],
         ], ['cmid', 'questionid']);
     }
 
@@ -138,7 +139,44 @@ final class add_question extends base_tool {
         if (isset($a["expected_layout_sha256"])) {
             \mcptool_quiz\quiz_service::verify_layout((int)$quiz->id, $a["expected_layout_sha256"]);
         }
-        return [$cm, $quiz, $questionid];
+        $effective = $question;
+        if (!isset($a["version"]) && $DB->get_manager()->table_exists("question_versions")) {
+            $versions = $DB->get_records("question_versions", [
+                "questionbankentryid" => $question->questionbankentryid, "status" => "ready",
+            ], "version DESC", "id,questionid", 0, 1);
+            $version = reset($versions);
+            if ($version) {
+                $effective = bank_service::row((int)$version->questionid);
+                quiz_require_question_use((int)$effective->id);
+            }
+        }
+        $questionhash = $this->question_hash($question, $effective);
+        if (isset($a["expected_question_sha256"]) && !hash_equals($questionhash, $a["expected_question_sha256"])) {
+            throw new api_exception("question_version_conflict", 409);
+        }
+        return [$cm, $quiz, $questionid, $effective, $questionhash];
+    }
+
+    /**
+     * Hash selected and effective question records and answer state without exposing answer keys.
+     *
+     * @param object $requested Selected question.
+     * @param object $effective Effective question version.
+     * @return string
+     */
+    private function question_hash(object $requested, object $effective): string {
+        global $DB;
+        $records = [];
+        foreach ([$requested, $effective] as $question) {
+            $row = (array)$question;
+            ksort($row);
+            $answers = $DB->get_records("question_answers", ["question" => $question->id], "id ASC");
+            $options = $question->qtype === "multichoice"
+                ? $DB->get_record("qtype_multichoice_options", ["questionid" => $question->id]) : null;
+            $records[] = [$row, array_values($answers), $options];
+        }
+        return hash("sha256", json_encode($records, JSON_INVALID_UTF8_SUBSTITUTE));
+
     }
 
     /**
@@ -160,10 +198,12 @@ final class add_question extends base_tool {
      * @return array
      */
     public function preview(array $a, authenticated_identity $identity): array {
-        [$cm, $quiz, $questionid] = $this->validate_target($a, $identity);
+        [$cm, $quiz, $questionid, $effective, $questionhash] = $this->validate_target($a, $identity);
         return ["operation" => $this->get_name(), "cmid" => (int)$cm->id,
             "quizid" => (int)$quiz->id, "questionid" => $questionid,
             "page" => (int)($a["page"] ?? 0), "pinned_version" => $a["version"] ?? null,
+            "effective_questionid" => (int)$effective->id, "effective_version" => (int)$effective->version,
+            "question_sha256" => $questionhash,
             "layout_sha256" => \mcptool_quiz\quiz_service::layout_hash((int)$quiz->id)];
     }
 

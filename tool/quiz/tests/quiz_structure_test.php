@@ -68,6 +68,15 @@ final class quiz_structure_test extends advanced_testcase {
         $args = ["cmid" => $quiz["cmid"], "questionid" => $question["questionid"],
             "version" => $question["version"]];
         $preview = $tool->preview($args, $identity);
+        $this->assertEquals($question["questionid"], $preview["effective_questionid"]);
+        $this->assertSame(1, preg_match("/^[a-f0-9]{64}$/", $preview["question_sha256"]));
+        try {
+            $tool->preview(array_merge($args, ["version" => $question["version"] + 1]), $identity);
+            $this->fail("An incorrect question version was accepted.");
+        } catch (api_exception $exception) {
+            $this->assertSame("question_version_conflict", $exception->machinecode);
+        }
+        $args["expected_question_sha256"] = $preview["question_sha256"];
         $args["expected_layout_sha256"] = $preview["layout_sha256"];
         $result = $tool->execute($args, $identity);
         $this->assertEquals($question["version"], $DB->get_field("question_references", "version", [
@@ -141,6 +150,62 @@ final class quiz_structure_test extends advanced_testcase {
         $tool = new \mcptool_quiz\write\set_section_shuffle();
         $this->expectException(\dml_missing_record_exception::class);
         $tool->preview(["cmid" => $first->cmid, "quizsectionid" => $other["sections"][0]["quizsectionid"],
+            "shufflequestions" => true, "expected_layout_sha256" => $layout["layout_sha256"]], $identity);
+    }
+
+    /**
+     * Complete a real student attempt and verify feedback and structural protection.
+     */
+    public function test_real_attempt_feedback_and_structure_guard(): void {
+        global $DB, $USER, $CFG;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $student = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($student->id, $course->id, "student");
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $category = \local_mcp\question\bank_service::create_category([
+            "contextid" => \context_course::instance($course->id)->id, "parentid" => 0, "name" => "Attempt questions",
+        ], $identity);
+        $question = \local_mcp\question\bank_service::save([
+            "categoryid" => $category["id"], "qtype" => "multichoice",
+            "name" => "Attempt question", "questiontext" => "<p>Question?</p>",
+            "answers" => [["text" => "Correct", "fraction" => 1], ["text" => "Incorrect", "fraction" => 0]],
+        ], $identity);
+        $quiz = (new \mcptool_quiz\write\create_activity())->execute([
+            "courseid" => $course->id, "sectionnum" => 0, "name" => "Attempt quiz", "grade" => 0,
+            "overallfeedback" => "<p>Practice feedback</p>",
+            "review" => ["immediately_after" => ["attempt" => true, "overallfeedback" => true]],
+        ], $identity);
+        $tool = new \mcptool_quiz\write\add_question();
+        $args = ["cmid" => $quiz["cmid"], "questionid" => $question["questionid"]];
+        $preview = $tool->preview($args, $identity);
+        try {
+            $tool->preview($args + ["expected_question_sha256" => str_repeat("0", 64)], $identity);
+            $this->fail("An obsolete question hash was accepted.");
+        } catch (api_exception $exception) {
+            $this->assertSame("question_version_conflict", $exception->machinecode);
+        }
+        $result = $tool->execute($args + ["expected_question_sha256" => $preview["question_sha256"]], $identity);
+        $this->assertSame(0, $result["gradebook_item_count"]);
+        $generator = $this->getDataGenerator()->get_plugin_generator("mod_quiz");
+        $this->setUser($student);
+        $attempt = $generator->create_attempt($quiz["instanceid"], $student->id);
+        $generator->submit_responses($attempt->id, [], false, true);
+        if (!class_exists(\mod_quiz\quiz_attempt::class)) {
+            require_once($CFG->dirroot . "/mod/quiz/attemptlib.php");
+        }
+        $attemptclass = class_exists(\mod_quiz\quiz_attempt::class) ? \mod_quiz\quiz_attempt::class : \quiz_attempt::class;
+        $attemptobj = $attemptclass::create($attempt->id);
+        $record = $DB->get_record("quiz", ["id" => $quiz["instanceid"]], "*", MUST_EXIST);
+        $this->assertTrue((bool)$attemptobj->get_display_options(true)->overallfeedback);
+        $this->assertStringContainsString("Practice feedback",
+            $attemptobj->get_overall_feedback(quiz_rescale_grade($attemptobj->get_sum_marks(), $record, false)));
+        $this->setAdminUser();
+        $layout = quiz_service::slots(["cmid" => $quiz["cmid"]], $identity);
+        $shuffle = new \mcptool_quiz\write\set_section_shuffle();
+        $this->expectException(api_exception::class);
+        $shuffle->preview(["cmid" => $quiz["cmid"], "quizsectionid" => $layout["sections"][0]["quizsectionid"],
             "shufflequestions" => true, "expected_layout_sha256" => $layout["layout_sha256"]], $identity);
     }
 }
