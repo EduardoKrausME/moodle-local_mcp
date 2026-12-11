@@ -26,6 +26,7 @@ namespace local_mcp\read\tool;
 
 use context;
 use context_course;
+use context_module;
 use local_mcp\security\authenticated_identity;
 
 /**
@@ -112,7 +113,7 @@ final class get_quizzes extends base_tool {
             $row = ['cmid' => (int)$cm->id, 'instanceid' => (int)$cm->instance, 'name' => $cm->name,
                 'url' => ($cm->url === null ? null : $cm->url->out(false))];
             if ($administrative) {
-                if (!has_capability("mod/quiz:manage", $cm->get_context(), $identity->userid)) {
+                if (!has_capability("mod/quiz:manage", context_module::instance($cm->id), $identity->userid)) {
                     continue;
                 }
                 $row += ["visible" => (bool)$cm->visible, "uservisible" => (bool)$cm->uservisible,
