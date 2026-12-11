@@ -91,9 +91,8 @@ final class create_activity extends activity_create_base {
         $info->grade = (float)($a['grade'] ?? $CFG->gradepointdefault);
         $info->questionsperpage = (int)($a['questionsperpage'] ?? 1);
         $info->preferredbehaviour = $a["preferredbehaviour"] ?? "deferredfeedback";
-        if (array_key_exists("shuffleanswers", $a)) {
-            $info->shuffleanswers = (int)$a["shuffleanswers"];
-        }
+        // Expose the existing native database default in the creation plan.
+        $info->shuffleanswers = (int)($a["shuffleanswers"] ?? false);
         $review = \mcptool_quiz\quiz_review_service::normalize($a["review"] ?? [], $info->preferredbehaviour);
         \mcptool_quiz\quiz_review_service::apply_to_form($info, $review);
         if (array_key_exists("overallfeedback", $a)) {
@@ -102,7 +101,11 @@ final class create_activity extends activity_create_base {
         if (!empty($a["completion_disabled"])) {
             $info->completion = 0;
             $info->completionview = 0;
+            $info->completionusegrade = 0;
             $info->completiongradeitemnumber = null;
+            $info->completionattemptsexhausted = 0;
+            $info->completionminattempts = 0;
+            $info->completionpass = 0;
             $info->completionpassgrade = 0;
             $info->completionexpected = 0;
         }
@@ -130,15 +133,35 @@ final class create_activity extends activity_create_base {
      * @return array
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
-        global $DB;
+        global $DB, $CFG;
         $preview = parent::preview($arguments, $identity);
+        require_once($CFG->dirroot . "/course/lib.php");
+        $course = get_course((int)$arguments["courseid"]);
+        $module = $DB->get_record("modules", ["name" => "quiz"], "*", MUST_EXIST);
+        if (!course_allowed_module($course, "quiz")) {
+            throw new api_exception("permission_denied", 403);
+        }
         $section = $DB->get_record("course_sections", [
             "course" => (int)$arguments["courseid"], "section" => (int)$arguments["sectionnum"],
-        ], "*", MUST_EXIST);
-        $info = new stdClass();
+        ]);
+        if (!$section) {
+            throw new api_exception("section_not_found", 404);
+        }
+        $preview["name"] = trim($preview["name"]);
+        if ($preview["name"] === "") {
+            throw new api_exception("invalid_params", 400);
+        }
+
+        // Read the same native completion defaults without preparing files or creating a section.
+        $info = \core_completion\manager::get_default_completion($course, $module);
         $this->configure($info, $arguments, $identity);
         $preview["visible"] = $preview["visible"] ?? (bool)$section->visible;
+        $preview["sectionid"] = (int)$section->id;
         $preview["settings"] = (array)$info;
+        $preview["settings"]["completion"] = (int)($info->completion ?? 0);
+        $preview["settings"]["completionview"] = (int)($info->completionview ?? 0);
+        $preview["settings"]["completionexpected"] = (int)($info->completionexpected ?? 0);
+        $preview["settings"]["completionusegrade"] = (int)($info->completionusegrade ?? 0);
         $preview["settings"]["shufflequestions"] = (bool)($arguments["shufflequestions"] ?? false);
         $preview["settings"]["review"] = \mcptool_quiz\quiz_review_service::normalize(
             $arguments["review"] ?? [], $info->preferredbehaviour);
@@ -188,10 +211,14 @@ final class create_activity extends activity_create_base {
      */
     private function execute_locked(array $arguments, authenticated_identity $identity): array {
         global $DB;
-        $this->preview($arguments, $identity);
+        $plan = $this->preview($arguments, $identity);
         $transaction = $DB->start_delegated_transaction();
         try {
             $result = parent::execute($arguments, $identity);
+            $cm = $DB->get_record("course_modules", ["id" => $result["cmid"]], "*", MUST_EXIST);
+            if ((bool)$cm->visible !== $plan["visible"] || (int)$cm->section !== $plan["sectionid"]) {
+                throw new api_exception("quiz_layout_changed", 409, get_string("quizplanchanged", "mcptool_quiz"));
+            }
             if (array_key_exists("shufflequestions", $arguments)) {
                 $section = $DB->get_record("quiz_sections", [
                     "quizid" => $result["instanceid"], "firstslot" => 1,

@@ -222,7 +222,8 @@ abstract class activity_create_base extends base_tool {
     private function check_module_capability(array $arguments, authenticated_identity $identity): void {
         $module = $this->module_name();
         $context = $this->resolve_context($arguments);
-        if (!has_capability('mod/' . $module . ':addinstance', $context, $identity->userid)) {
+        if (!has_capability("moodle/course:manageactivities", $context, $identity->userid) ||
+                !has_capability("mod/" . $module . ":addinstance", $context, $identity->userid)) {
             throw new api_exception('permission_denied', 403);
         }
     }

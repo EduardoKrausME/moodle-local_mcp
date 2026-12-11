@@ -178,7 +178,12 @@ final class quiz_tools_test extends advanced_testcase {
         $this->assertSame(0, $result["gradebook_item_count"]);
         $quiz = $DB->get_record("quiz", ["id" => $result["instanceid"]], "*", MUST_EXIST);
         $this->assertEquals(0, $quiz->grade);
+        $this->assertEquals($preview["settings"]["decimalpoints"], $quiz->decimalpoints);
+        $this->assertEquals($preview["settings"]["questiondecimalpoints"], $quiz->questiondecimalpoints);
         $this->assertEquals(1, $quiz->shuffleanswers);
+        $student = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($student->id, $course->id, "student");
+        $this->assertFalse(get_fast_modinfo($course, $student->id)->get_cm($result["cmid"])->uservisible);
         $this->assertEquals(1, $DB->get_field("quiz_sections", "shufflequestions",
             ["quizid" => $quiz->id, "firstslot" => 1]));
         $facts = quiz_audit_service::snapshot($result["cmid"], $identity)["facts"];
@@ -355,6 +360,83 @@ final class quiz_tools_test extends advanced_testcase {
         $args = ["courseid" => $course->id, "sectionnum" => 0, "name" => "Duplicate quiz",
             "visible" => false, "prevent_duplicate" => true];
         $tool->execute($args, $identity);
+        $this->expectException(api_exception::class);
+        $tool->preview($args, $identity);
+    }
+
+    /**
+     * Preview resolves effective defaults deterministically without creating records.
+     */
+    public function test_creation_preview_resolves_defaults_without_writes(): void {
+        global $DB, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $tool = new \mcptool_quiz\write\create_activity();
+        $args = ["courseid" => $course->id, "sectionnum" => 0, "name" => "  Defaults quiz  "];
+        $tables = ["quiz", "course_modules", "course_sections", "grade_items", "files"];
+        $before = [];
+        foreach ($tables as $table) {
+            $before[$table] = $DB->count_records($table);
+        }
+        $preview = $tool->preview($args, $identity);
+        $this->assertSame($preview, $tool->preview($args, $identity));
+        $this->assertSame("Defaults quiz", $preview["name"]);
+        $this->assertTrue($preview["visible"]);
+        $this->assertSame(0, $preview["settings"]["shuffleanswers"]);
+        $this->assertArrayHasKey("completion", $preview["settings"]);
+        foreach ($tables as $table) {
+            $this->assertSame($before[$table], $DB->count_records($table), $table);
+        }
+        $args["expected_plan_sha256"] = $preview["plan_sha256"];
+        $result = $tool->execute($args, $identity);
+        $this->assertTrue($result["visible"]);
+        $quiz = $DB->get_record("quiz", ["id" => $result["instanceid"]], "*", MUST_EXIST);
+        $this->assertSame($preview["name"], $quiz->name);
+        $this->assertEquals($preview["settings"]["shuffleanswers"], $quiz->shuffleanswers);
+        $this->assertEquals($preview["settings"]["grade"], $quiz->grade);
+    }
+
+    /**
+     * Nonexistent destination sections must not be created by a quiz preview.
+     */
+    public function test_creation_preview_does_not_create_missing_section(): void {
+        global $DB, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $tool = new \mcptool_quiz\write\create_activity();
+        $before = $DB->count_records("course_sections", ["course" => $course->id]);
+        try {
+            $tool->preview(["courseid" => $course->id, "sectionnum" => 9999, "name" => "Missing section"], $identity);
+            $this->fail("The missing section should be rejected.");
+        } catch (api_exception $exception) {
+            $this->assertSame($before, $DB->count_records("course_sections", ["course" => $course->id]));
+            $this->assertSame(0, $DB->count_records("quiz", ["course" => $course->id]));
+        }
+    }
+
+    /**
+     * Explicit visibility requires the native visibility capability.
+     */
+    public function test_creation_preview_requires_visibility_capability(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $teacher = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($teacher->id, $course->id, "editingteacher");
+        $roleid = $DB->get_field("role", "id", ["shortname" => "editingteacher"], MUST_EXIST);
+        $context = \context_course::instance($course->id);
+        assign_capability("moodle/course:activityvisibility", CAP_PROHIBIT, $roleid, $context->id);
+        $this->setUser($teacher);
+        $identity = new authenticated_identity($teacher->id, "test", ["mcp:write"]);
+        $tool = new \mcptool_quiz\write\create_activity();
+        $args = ["courseid" => $course->id, "sectionnum" => 0, "name" => "Permission test"];
+        $this->assertTrue($tool->preview($args, $identity)["visible"]);
+        $args["visible"] = false;
         $this->expectException(api_exception::class);
         $tool->preview($args, $identity);
     }
