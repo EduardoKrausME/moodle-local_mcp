@@ -17,7 +17,35 @@
 </ul>
 <p>The quiz layout tools use Moodle's native <code>mod_quiz\structure</code>. They do not permit structural changes after real student attempts. Both require the <code>expected_layout_sha256</code> value obtained from <code>quiz_get_question_slots</code>, and reject stale layout signatures. The regrade operation requires <code>mod/quiz:regrade</code>, a finished non-preview attempt, authorization for the student's separate group, and matching <code>expected_timemodified</code> and <code>expected_sumgrades</code>. Teachers should read a fresh <code>quiz_get_attempt_responses</code> record (including <code>timemodified</code> and <code>sumgrades</code>) before requesting regrading. Each operation is individually confirmed; there is no bulk or automatic regrading. Version compatibility is checked by Moodle's overview report regrade engine. The final mark is recomputed by Moodle's native quiz grade calculator, not written directly into the gradebook.</p>
 <p>Read tools never return answer keys. Attempt response inspection additionally requires <code>mod/quiz:grade</code>; reports respect activity group visibility and active enrolment. Response values are bounded and marked untrusted. Statistical reports use the first 500 finished attempts, exclude previews, suppress results with fewer than five eligible attempts, and explicitly label their sampled descriptive indicators. These are <strong>not</strong> a substitute for Moodle's official, cached quiz statistics report (e.g. corrected discrimination index).</p>
-<p>Question versions and usage queries require quiz management rights. Cross-course usage and inaccessible activities are excluded.</p><h3 id="pedagogical-validation">Pedagogical validation with quiz_validate</h3>
+<p>Question versions and usage queries require quiz management rights. Cross-course usage and inaccessible activities are excluded.</p><h3 id="formative-creation">Hidden formative quizzes</h3>
+<p>Use <code>quiz_create_activity</code> with <code>visible=false</code>, <code>grade=0</code> and <code>completion_disabled=true</code> to create a hidden, ungraded quiz without completion tracking. Omitted visibility follows the section; explicit visibility requires the activity visibility capability.</p>
+<pre><code>{
+  "courseid": 12,
+  "sectionnum": 1,
+  "name": "Practice quiz",
+  "visible": false,
+  "grade": 0,
+  "attempts": 0,
+  "completion_disabled": true,
+  "prevent_duplicate": true,
+  "preferredbehaviour": "deferredfeedback",
+  "shuffleanswers": true,
+  "shufflequestions": true,
+  "review": {
+    "immediately_after": {
+      "attempt": true,
+      "generalfeedback": true,
+      "overallfeedback": true
+    }
+  },
+  "overallfeedback": "Review your reasoning and try again."
+}</code></pre>
+<p>The review periods are <code>during</code>, <code>immediately_after</code>, <code>later_while_open</code> and <code>after_close</code>. Options are <code>attempt</code>, <code>correctness</code>, <code>marks</code>, <code>specificfeedback</code>, <code>generalfeedback</code>, <code>rightanswer</code>, <code>overallfeedback</code>, and <code>maxmarks</code> where supported. Incompatible combinations are rejected. Omitted update options retain existing settings, except native dependencies that must change together.</p>
+<p>Overall feedback is one sanitized HTML string, independent of grade. Explicit updates replace all feedback bands; an empty string removes them. This does not change question feedback. Creating with zero grade avoids a new gradebook item while preserving internal marks; it does not delete existing gradebook items.</p>
+<p><code>quiz_set_section_shuffle</code> accepts <code>cmid</code>, <code>quizsectionid</code>, <code>shufflequestions</code> and <code>expected_layout_sha256</code>. Read the internal section IDs from <code>quiz_get_question_slots</code>. Alternative shuffling also requires question-level shuffle settings. <code>quiz_add_question</code> accepts a matching <code>version</code>, and <code>quiz_set_question_version</code> requires <code>cmid</code>, <code>slotid</code>, <code>version</code> and the layout hash. Moodle 4.0 uses its native version-selection endpoint, newer versions use the structure API, and Moodle 3.10 rejects fixed versions. Omitting the version preserves native behaviour. Version reads report the effective question ID and policy.</p>
+<p>Inspect a dry-run before approval. Creation, update and attachment bind the state to the one-use token; optional explicit hashes are <code>expected_plan_sha256</code>, <code>expected_settings_sha256</code> and <code>expected_layout_sha256</code>. A conflict requires a new preview. Locks serialize MCP operations, not changes made through other Moodle interfaces.</p>
+<p>Use required custom facts such as <code>quiz.visible</code>, <code>quiz.completion</code>, <code>quiz.gradebook_item_count</code>, <code>quiz.has_overallfeedback</code>, <code>quiz.shufflequestions</code>, <code>quiz.all_questions_version_pinned</code>, <code>quiz.all_questions_ready</code>, <code>quiz.all_multichoice_shuffleanswers</code> and individual <code>quiz.review_FIELD_PERIOD</code> facts. Treat required <code>not_checked</code> results as publication blockers.</p>
+<h3 id="pedagogical-validation">Pedagogical validation with quiz_validate</h3>
 <p><code>quiz_validate</code> evaluates a quiz using the read-only snapshot produced by the shared <code>quiz_audit_service</code>. It requires <code>mod/quiz:manage</code> and does not change settings, create attempts, release activities, or read question bodies, answer keys, or individual student responses.</p>
 <h4>Versioned profiles</h4>
 <ul>
@@ -60,6 +88,7 @@
 </ul>
 <p>The report includes the profile version, status counts, justification, recommendation, observed and expected values, evidence source, and a SHA-256 snapshot signature. The signature identifies the inspected state; it does not authorize or perform a write.</p>
 <nav class="doc-prevnext" aria-label="Previous and next guides"><a href="mcptool-feedback-lesson.html">← Feedback and Lesson tools</a><a href="oauth-webserver.html">OAuth web-server setup →</a></nav></article><aside class="detail-aside doc-aside"><h3>On this page</h3><nav class="doc-toc"><a href="#conteudo">Overview</a>
+<a href="#formative-creation">Hidden formative quizzes</a>
 <a href="#pedagogical-validation">Pedagogical validation</a></nav><h3>All guides</h3><nav class="doc-side-links"><a href="assignment-feedback-tools.html">Assignment feedback</a>
 <a href="course-groups-restrictions-completion.html">Groups, access restrictions and completion</a>
 <a href="course-module-maintenance.html">Assignment creation and safe module deletion</a>

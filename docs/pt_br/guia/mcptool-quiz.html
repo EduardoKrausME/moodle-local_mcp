@@ -23,7 +23,35 @@
 <h3 id="restricoes-de-privacidade-e-estatisticas">Restrições de privacidade e estatísticas</h3>
 <p>Ferramentas READ não retornam os gabaritos. A inspeção de respostas exige adicionalmente <code>mod/quiz:grade</code>, e os relatórios respeitam grupos e matrículas ativas. Valores de respostas são limitados e identificados como dados não confiáveis.</p>
 <p>Relatórios estatísticos usam as primeiras 500 tentativas concluídas, excluem prévias e suprimem resultados quando existem menos de cinco tentativas elegíveis. Seus indicadores são descritivos e explicitamente apresentados como amostrais, portanto <strong>não substituem</strong> o relatório oficial de estatísticas do Moodle, que utiliza dados em cache e métricas próprias como o índice de discriminação corrigido.</p>
-<p>Consultas de versões e utilização de questões exigem permissão de gerenciamento do questionário. Utilizações entre cursos e atividades sem autorização de acesso são excluídas.</p><h3 id="validacao-pedagogica">Validação pedagógica com quiz_validate</h3>
+<p>Consultas de versões e utilização de questões exigem permissão de gerenciamento do questionário. Utilizações entre cursos e atividades sem autorização de acesso são excluídas.</p><h3 id="criacao-formativa">Questionários formativos ocultos</h3>
+<p>Use <code>quiz_create_activity</code> com <code>visible=false</code>, <code>grade=0</code> e <code>completion_disabled=true</code> para criar um questionário oculto, sem novo item no boletim e sem conclusão. Sem visibilidade explícita, o módulo acompanha a seção; a configuração explícita exige a permissão de visibilidade de atividades.</p>
+<pre><code>{
+  "courseid": 12,
+  "sectionnum": 1,
+  "name": "Questionário de prática",
+  "visible": false,
+  "grade": 0,
+  "attempts": 0,
+  "completion_disabled": true,
+  "prevent_duplicate": true,
+  "preferredbehaviour": "deferredfeedback",
+  "shuffleanswers": true,
+  "shufflequestions": true,
+  "review": {
+    "immediately_after": {
+      "attempt": true,
+      "generalfeedback": true,
+      "overallfeedback": true
+    }
+  },
+  "overallfeedback": "Revise seu raciocínio e tente novamente."
+}</code></pre>
+<p>Os períodos de revisão são <code>during</code>, <code>immediately_after</code>, <code>later_while_open</code> e <code>after_close</code>. As opções são <code>attempt</code>, <code>correctness</code>, <code>marks</code>, <code>specificfeedback</code>, <code>generalfeedback</code>, <code>rightanswer</code>, <code>overallfeedback</code> e <code>maxmarks</code> quando suportado. Combinações incompatíveis são rejeitadas. Na atualização, opções omitidas são preservadas, exceto dependências nativas que precisam mudar em conjunto.</p>
+<p>O feedback global é um único texto HTML sanitizado, independente da nota. Uma atualização explícita substitui todas as faixas de feedback, e uma string vazia as remove. Isso não altera o feedback das questões. Criar com nota zero evita um novo item no boletim, preservando as pontuações internas, e não exclui itens preexistentes.</p>
+<p><code>quiz_set_section_shuffle</code> recebe <code>cmid</code>, <code>quizsectionid</code>, <code>shufflequestions</code> e <code>expected_layout_sha256</code>. Consulte IDs das seções internas em <code>quiz_get_question_slots</code>. O embaralhamento das alternativas também exige configuração individual das questões. <code>quiz_add_question</code> aceita uma <code>version</code> correspondente à questão; <code>quiz_set_question_version</code> exige <code>cmid</code>, <code>slotid</code>, <code>version</code> e o hash da estrutura. Moodle 4.0 utiliza sua operação nativa de seleção de versão, versões mais novas utilizam a API da estrutura, e Moodle 3.10 rejeita versões fixadas. Omitir a versão preserva o comportamento nativo. A consulta informa a política e o ID efetivo.</p>
+<p>Confira a prévia sem alterações antes da aprovação. Criação, atualização e inclusão vinculam o estado à confirmação de uso único; os hashes explícitos opcionais são <code>expected_plan_sha256</code>, <code>expected_settings_sha256</code> e <code>expected_layout_sha256</code>. Um conflito exige nova prévia. Os locks serializam operações MCP, não alterações realizadas por outras interfaces Moodle.</p>
+<p>Use fatos obrigatórios personalizados, como <code>quiz.visible</code>, <code>quiz.completion</code>, <code>quiz.gradebook_item_count</code>, <code>quiz.has_overallfeedback</code>, <code>quiz.shufflequestions</code>, <code>quiz.all_questions_version_pinned</code>, <code>quiz.all_questions_ready</code>, <code>quiz.all_multichoice_shuffleanswers</code> e fatos individuais <code>quiz.review_CAMPO_PERIODO</code>. Um resultado <code>not_checked</code> em regra obrigatória deve bloquear a publicação.</p>
+<h3 id="validacao-pedagogica">Validação pedagógica com quiz_validate</h3>
 <p><code>quiz_validate</code> avalia o questionário por meio do snapshot somente para leitura do serviço compartilhado <code>quiz_audit_service</code>. Exige <code>mod/quiz:manage</code> e não altera configurações, não cria tentativas, não libera atividades e não lê enunciados, gabaritos ou respostas individuais.</p>
 <h4>Perfis versionados</h4>
 <ul>
@@ -69,6 +97,7 @@
 <a href="#operacoes-write">Operações WRITE</a>
 <a href="#estrutura-e-reavaliacao">Estrutura e reavaliação</a>
 <a href="#restricoes-de-privacidade-e-estatisticas">Restrições de privacidade e estatísticas</a>
+<a href="#criacao-formativa">Questionários formativos ocultos</a>
 <a href="#validacao-pedagogica">Validação pedagógica</a></nav><h3>Todos os guias</h3><nav class="doc-side-links"><a href="assignment-feedback-tools.html">Feedback de tarefas</a>
 <a href="course-groups-restrictions-completion.html">Grupos, restrições e conclusão</a>
 <a href="course-module-maintenance.html">Criação de tarefas e exclusão segura</a>
