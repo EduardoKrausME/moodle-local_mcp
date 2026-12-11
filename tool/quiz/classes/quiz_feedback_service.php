@@ -104,6 +104,17 @@ final class quiz_feedback_service {
     }
 
     /**
+     * A single feedback band uses grade plus one as its exclusive upper boundary.
+     *
+     * @param float $grade Maximum grade.
+     */
+    public static function validate_single_grade(float $grade): void {
+        if ($grade > 99998.99999) {
+            throw new api_exception("invalid_params", 400, get_string("quizgradeinvalid", "mcptool_quiz"));
+        }
+    }
+
+    /**
      * Build the native feedback editor data for a new quiz.
      *
      * @param object $info Module form data.

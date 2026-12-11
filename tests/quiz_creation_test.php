@@ -342,4 +342,27 @@ final class quiz_creation_test extends advanced_testcase {
         $this->expectException(api_exception::class);
         $list->execute(["courseid" => $course->id, "includehidden" => true], $studentidentity);
     }
+
+    /**
+     * Creation must reject maximum grades that the update contract would reject.
+     */
+    public function test_creation_rejects_unrepresentable_grades(): void {
+        global $DB, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $tool = new \mcptool_quiz\write\create_activity();
+        $base = ["courseid" => $course->id, "sectionnum" => 0, "name" => "Precision quiz"];
+        foreach ([["grade" => 100000], ["grade" => 0.000001],
+                ["grade" => 99999, "overallfeedback" => "Feedback"]] as $args) {
+            try {
+                $tool->preview($args + $base, $identity);
+                $this->fail("An unrepresentable grade was accepted.");
+            } catch (api_exception $exception) {
+                $this->assertSame("invalid_params", $exception->machinecode);
+            }
+        }
+        $this->assertSame(0, $DB->count_records("quiz", ["course" => $course->id]));
+    }
 }

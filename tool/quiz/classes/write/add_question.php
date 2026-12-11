@@ -172,7 +172,33 @@ final class add_question extends base_tool {
         if (isset($a["expected_question_sha256"]) && !hash_equals($questionhash, $a["expected_question_sha256"])) {
             throw new api_exception("question_version_conflict", 409);
         }
-        return [$cm, $quiz, $questionid, $effective, $questionhash, $maxmark];
+        $page = $this->effective_page($quiz, (int)($a["page"] ?? 0));
+        return [$cm, $quiz, $questionid, $effective, $questionhash, $maxmark, $page];
+    }
+
+    /**
+     * Resolve the page exactly as native quiz_add_quiz_question does.
+     *
+     * @param object $quiz Native quiz.
+     * @param int $requested Requested page, zero for automatic append.
+     * @return int
+     */
+    private function effective_page(object $quiz, int $requested): int {
+        global $DB;
+        $lastpage = 1;
+        $count = 0;
+        foreach ($DB->get_records("quiz_slots", ["quizid" => $quiz->id], "slot ASC", "id,page") as $slot) {
+            if ((int)$slot->page > $lastpage) {
+                $lastpage = (int)$slot->page;
+                $count = 1;
+            } else {
+                $count++;
+            }
+        }
+        if ($requested > 0) {
+            return min($requested, $lastpage + 1);
+        }
+        return $quiz->questionsperpage && $count >= $quiz->questionsperpage ? $lastpage + 1 : $lastpage;
     }
 
     /**
@@ -215,10 +241,10 @@ final class add_question extends base_tool {
      * @return array
      */
     public function preview(array $a, authenticated_identity $identity): array {
-        [$cm, $quiz, $questionid, $effective, $questionhash, $maxmark] = $this->validate_target($a, $identity);
+        [$cm, $quiz, $questionid, $effective, $questionhash, $maxmark, $page] = $this->validate_target($a, $identity);
         return ["operation" => $this->get_name(), "cmid" => (int)$cm->id,
             "quizid" => (int)$quiz->id, "questionid" => $questionid,
-            "page" => (int)($a["page"] ?? 0), "pinned_version" => $a["version"] ?? null,
+            "page" => (int)($a["page"] ?? 0), "effective_page" => $page, "pinned_version" => $a["version"] ?? null,
             "effective_questionid" => (int)$effective->id, "effective_version" => (int)$effective->version,
             "questionbankentryid" => (int)$effective->questionbankentryid, "maxmark" => $maxmark,
             "version_policy" => quiz_compat::supports_fixed_versions() ? (isset($a["version"]) ? "fixed" : "latest") : "legacy",
@@ -252,7 +278,7 @@ final class add_question extends base_tool {
         global $DB;
         $transaction = $DB->start_delegated_transaction();
         try {
-            [$cm, $quiz, $questionid, $effective, $questionhash, $maxmark] = $this->validate_target($a, $identity);
+            [$cm, $quiz, $questionid, $effective, $questionhash, $maxmark, $page] = $this->validate_target($a, $identity);
             $gradeparams = ["courseid" => $cm->course, "itemtype" => "mod",
                 "itemmodule" => "quiz", "iteminstance" => $quiz->id];
             $beforegradeitems = $DB->count_records("grade_items", $gradeparams);
@@ -297,7 +323,7 @@ final class add_question extends base_tool {
                 }
             }
             $slot = $DB->get_record("quiz_slots", ["id" => $slotid, "quizid" => $quiz->id], "*", MUST_EXIST);
-            if ((float)$slot->maxmark !== $maxmark ||
+            if ((float)$slot->maxmark !== $maxmark || (int)$slot->page !== $page ||
                     (isset($slot->questionid) && (int)$slot->questionid !== $questionid) ||
                     !hash_equals($questionhash, quiz_compat::question_hash(
                         bank_service::row($questionid), bank_service::row((int)$effective->id)))) {
@@ -309,8 +335,7 @@ final class add_question extends base_tool {
             if ((float)$quiz->grade === 0.0 && $beforegradeitems === 0 && $gradeitems !== 0) {
                 throw new api_exception("invalid_params", 409, get_string("quizunexpectedgradeitem", "mcptool_quiz"));
             }
-            $transaction->allow_commit();
-            return ["cmid" => (int)$cm->id, "quizid" => (int)$quiz->id,
+            $result = ["cmid" => (int)$cm->id, "quizid" => (int)$quiz->id,
                 "questionid" => $questionid, "slotid" => $slotid,
                 "pinned_version" => $a["version"] ?? null, "added" => true,
                 "gradebook_item_count" => $gradeitems, "maxmark" => (float)$slot->maxmark, "page" => (int)$slot->page,
@@ -318,6 +343,8 @@ final class add_question extends base_tool {
                 "effective_questionid" => (int)$effective->id, "effective_version" => (int)$effective->version,
                 "version_policy" => quiz_compat::supports_fixed_versions() ? (isset($a["version"]) ? "fixed" : "latest") : "legacy",
                 "layout_sha256" => \mcptool_quiz\quiz_service::layout_hash((int)$quiz->id)];
+            $transaction->allow_commit();
+            return $result;
         } catch (\Throwable $exception) {
             $transaction->rollback($exception);
         }

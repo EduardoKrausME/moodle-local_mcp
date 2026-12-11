@@ -53,7 +53,7 @@ final class create_activity extends activity_create_base {
             'timeclose' => ['type' => 'integer', 'minimum' => 0],
             'timelimit' => ['type' => 'integer', 'minimum' => 0],
             'attempts' => ['type' => 'integer', 'minimum' => 0],
-            'grade' => ['type' => 'number', 'minimum' => 0],
+            "grade" => ["type" => "number", "minimum" => 0, "maximum" => 99999.99999],
             'questionsperpage' => ['type' => 'integer', 'minimum' => 1],
             "shuffleanswers" => ["type" => "boolean"],
             "completion_disabled" => ["type" => "boolean",
@@ -95,7 +95,7 @@ final class create_activity extends activity_create_base {
         }
         $info->timelimit = (int)($a['timelimit'] ?? 0);
         $info->attempts = (int)($a['attempts'] ?? 0);
-        $info->grade = (float)($a['grade'] ?? $CFG->gradepointdefault);
+        $info->grade = \mcptool_quiz\quiz_service::normalize_grade((float)($a["grade"] ?? $CFG->gradepointdefault));
         $info->questionsperpage = (int)($a['questionsperpage'] ?? 1);
         $info->preferredbehaviour = $a["preferredbehaviour"] ?? "deferredfeedback";
         // Expose the existing native database default in the creation plan.
@@ -109,6 +109,7 @@ final class create_activity extends activity_create_base {
             $rows = \mcptool_quiz\quiz_feedback_service::normalize_bands($a["overallfeedback_bands"], $info->grade);
             \mcptool_quiz\quiz_feedback_service::configure_bands($info, $rows);
         } else if (array_key_exists("overallfeedback", $a)) {
+            \mcptool_quiz\quiz_feedback_service::validate_single_grade($info->grade);
             \mcptool_quiz\quiz_feedback_service::configure($info, $a["overallfeedback"]);
         }
         $this->configure_completion($info, $a);
@@ -192,7 +193,7 @@ final class create_activity extends activity_create_base {
             throw new api_exception("section_not_found", 404);
         }
         $preview["name"] = trim($preview["name"]);
-        if ($preview["name"] === "") {
+        if ($preview["name"] === "" || \core_text::strlen($preview["name"]) > 255) {
             throw new api_exception("invalid_params", 400);
         }
 
@@ -312,8 +313,8 @@ final class create_activity extends activity_create_base {
                 "iteminstance" => $result["instanceid"], "itemtype" => "mod",
             ]);
             $grade = (float)$DB->get_field("quiz", "grade", ["id" => $result["instanceid"]], MUST_EXIST);
-            if ((float)$plan["settings"]["grade"] === 0.0 &&
-                    ($grade !== 0.0 || $result["gradebook_item_count"] !== 0)) {
+            if ($grade !== (float)$plan["settings"]["grade"] ||
+                    ($grade === 0.0 && $result["gradebook_item_count"] !== 0)) {
                 throw new api_exception("invalid_params", 409, get_string("quizunexpectedgradeitem", "mcptool_quiz"));
             }
             $result["shufflequestions"] = (bool)($arguments["shufflequestions"] ?? false);

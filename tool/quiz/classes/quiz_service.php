@@ -168,7 +168,9 @@ final class quiz_service {
                 }
             }
         }
-        return hash("sha256", json_encode([$parts, array_values($sections), $references]));
+        // Pagination affects the next appended slot even when all current slots are unchanged.
+        $pagination = (int)$DB->get_field("quiz", "questionsperpage", ["id" => $quizid], MUST_EXIST);
+        return hash("sha256", json_encode([$parts, array_values($sections), $references, $pagination]));
     }
 
     /**
@@ -280,6 +282,19 @@ final class quiz_service {
     }
 
     /**
+     * Validate the native maximum grade precision for both creation and update.
+     *
+     * @param float $grade Requested maximum.
+     * @return float
+     */
+    public static function normalize_grade(float $grade): float {
+        if (!is_finite($grade) || $grade < 0 || $grade > 99999.99999 || abs(round($grade, 5) - $grade) > 1e-10) {
+            throw new api_exception("invalid_params", 400, get_string("quizgradeinvalid", "mcptool_quiz"));
+        }
+        return round($grade, 5);
+    }
+
+    /**
      * Capture the settings relevant to a quiz update, including the persisted feedback.
      *
      * @param object $quiz Quiz record.
@@ -295,8 +310,12 @@ final class quiz_service {
         foreach ($items as $item) {
             $counts[] = $DB->count_records("grade_grades", ["itemid" => $item->id]);
         }
+        $cm = get_coursemodule_from_instance("quiz", $quiz->id, $quiz->course, false, MUST_EXIST);
+        $completion = $DB->get_record("course_modules", ["id" => $cm->id],
+            "id,completion,completionview,completiongradeitemnumber,completionexpected", MUST_EXIST);
         return hash("sha256", json_encode([
             $fields, array_values($feedback), self::layout_hash((int)$quiz->id), array_values($items), $counts,
+            $completion,
         ]));
     }
 
@@ -317,16 +336,12 @@ final class quiz_service {
         $changes = [];
         foreach (["name", "intro", "timeopen", "timeclose", "timelimit", "attempts"] as $field) {
             if (array_key_exists($field, $a)) {
-                $changes[$field] = $field === "name" ? clean_param($a[$field], PARAM_TEXT)
+                $changes[$field] = $field === "name" ? trim(clean_param($a[$field], PARAM_TEXT))
                     : ($field === "intro" ? clean_text($a[$field], FORMAT_HTML) : (int)$a[$field]);
             }
         }
         if (array_key_exists("grade", $a)) {
-            $grade = (float)$a["grade"];
-            if (!is_finite($grade) || $grade < 0 || $grade > 99999.99999 || abs(round($grade, 5) - $grade) > 1e-10) {
-                throw new api_exception("invalid_params", 400, get_string("quizgradeinvalid", "mcptool_quiz"));
-            }
-            $grade = round($grade, 5);
+            $grade = self::normalize_grade((float)$a["grade"]);
             if ($grade !== (float)$quiz->grade) {
                 self::validate_grade_change($quiz, $grade, $a);
             }
@@ -360,6 +375,12 @@ final class quiz_service {
         }
         if (!$changes) {
             throw new api_exception("no_quiz_changes", 400);
+        }
+        if (isset($changes["name"]) && ($changes["name"] === "" || \core_text::strlen($changes["name"]) > 255)) {
+            throw new api_exception("invalid_params", 400);
+        }
+        if (isset($changes["overallfeedback"]) && trim($changes["overallfeedback"]) !== "") {
+            quiz_feedback_service::validate_single_grade($changes["grade"] ?? (float)$quiz->grade);
         }
         $open = (int)($changes["timeopen"] ?? $quiz->timeopen);
         $close = (int)($changes["timeclose"] ?? $quiz->timeclose);
@@ -455,10 +476,11 @@ final class quiz_service {
             quiz_delete_previews($updated);
             rebuild_course_cache($cm->course, true);
             \core\event\course_module_updated::create_from_cm($cm)->trigger();
-            $transaction->allow_commit();
-            return ["updated" => true, "cmid" => (int)$cm->id, "fields" => $changed,
+            $result = ["updated" => true, "cmid" => (int)$cm->id, "fields" => $changed,
                 "grade" => (float)$updated->grade, "gradebook_item_count" => count($items),
                 "settings_sha256" => self::settings_hash($updated)];
+            $transaction->allow_commit();
+            return $result;
         } catch (\Throwable $exception) {
             $transaction->rollback($exception);
         }

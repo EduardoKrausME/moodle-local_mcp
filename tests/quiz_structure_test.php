@@ -82,6 +82,9 @@ final class quiz_structure_test extends advanced_testcase {
         $preview = $tool->preview($args, $identity);
         $this->assertEquals($question["questionid"], $preview["effective_questionid"]);
         $this->assertSame(2.5, $preview["maxmark"]);
+        $this->assertSame(1, $preview["effective_page"]);
+        $farpage = $tool->preview($args + ["page" => 999], $identity);
+        $this->assertSame(2, $farpage["effective_page"]);
         $this->assertSame(1, preg_match("/^[a-f0-9]{64}$/", $preview["question_sha256"]));
         try {
             $tool->preview(array_merge($args, ["version" => $question["version"] + 1]), $identity);
@@ -91,7 +94,16 @@ final class quiz_structure_test extends advanced_testcase {
         }
         $args["expected_question_sha256"] = $preview["question_sha256"];
         $args["expected_layout_sha256"] = $preview["layout_sha256"];
+        $DB->set_field("quiz", "questionsperpage", 2, ["id" => $quiz["instanceid"]]);
+        try {
+            $tool->preview($args, $identity);
+            $this->fail("A changed pagination policy did not invalidate the layout.");
+        } catch (api_exception $exception) {
+            $this->assertSame("quiz_layout_changed", $exception->machinecode);
+        }
+        $args["expected_layout_sha256"] = quiz_service::layout_hash($quiz["instanceid"]);
         $result = $tool->execute($args, $identity);
+        $this->assertSame(1, $result["page"]);
         $this->assertEquals($question["version"], $DB->get_field("question_references", "version", [
             "component" => "mod_quiz", "questionarea" => "slot", "itemid" => $result["slotid"],
         ]));

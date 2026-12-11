@@ -303,4 +303,21 @@ final class quiz_tools_test extends advanced_testcase {
         $this->assertSame(0.0, $result["grade"]);
         $this->assertFalse($DB->record_exists("grade_items", ["itemmodule" => "quiz", "iteminstance" => $quiz["instanceid"]]));
     }
+
+    /**
+     * Changing completion after a settings preview invalidates that approval.
+     */
+    public function test_completion_change_invalidates_settings_hash(): void {
+        global $DB, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module("quiz", ["course" => $course->id, "grade" => 0]);
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $args = ["cmid" => $quiz->cmid, "name" => "New name"];
+        $plan = quiz_service::update_preview($args, $identity);
+        $DB->set_field("course_modules", "completionexpected", time() + 86400, ["id" => $quiz->cmid]);
+        $this->expectException(api_exception::class);
+        quiz_service::update($args + ["expected_settings_sha256" => $plan["settings_sha256"]], $identity);
+    }
 }
