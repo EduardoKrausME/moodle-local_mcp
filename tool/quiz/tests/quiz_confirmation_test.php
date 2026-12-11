@@ -48,7 +48,7 @@ final class quiz_confirmation_test extends advanced_testcase {
         $server = new \local_mcp\protocol\mcp_server("write");
         $call = new \ReflectionMethod(\local_mcp\protocol\mcp_server::class, "call_tool");
         $call->setAccessible(true);
-        $args = ["courseid" => $course->id, "sectionnum" => 0, "name" => "Confirmed quiz",
+        $args = ["courseid" => (int)$course->id, "sectionnum" => 0, "name" => "Confirmed quiz",
             "grade" => 0, "visible" => false, "prevent_duplicate" => true];
         $access = "quiz-test-access";
         $before = $DB->count_records("quiz", ["course" => $course->id]);
@@ -78,7 +78,7 @@ final class quiz_confirmation_test extends advanced_testcase {
         $server = new \local_mcp\protocol\mcp_server("write");
         $call = new \ReflectionMethod(\local_mcp\protocol\mcp_server::class, "call_tool");
         $call->setAccessible(true);
-        $args = ["courseid" => $course->id, "sectionnum" => 0, "name" => "Stale quiz", "visible" => false];
+        $args = ["courseid" => (int)$course->id, "sectionnum" => 0, "name" => "Stale quiz", "visible" => false];
         $access = "quiz-test-access";
         $pending = $call->invoke($server, "quiz_create_activity", $args, [], $identity, $access);
         $this->getDataGenerator()->create_module("quiz", ["course" => $course->id, "section" => 0]);

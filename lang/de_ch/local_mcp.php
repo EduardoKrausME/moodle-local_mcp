@@ -32,6 +32,6 @@ $string['connectionguidecreatehelp'] = 'Klicken Sie in ChatGPT auf Create as plu
 $string['privacy:metadata:mcp_client'] = 'Autorisierte KI-Anwendungen wie ChatGPT und Claude, die über MCP verbunden sind, können die von aktivierten Werkzeugen zurückgegebenen Informationen gemäss den Nutzerberechtigungen und angeforderten Vorgängen erhalten.';
 $string['settingsdebuglevel'] = 'MCP-Debugstufe';
 $string['settingsdebuglevel_desc'] = 'Standardmässig deaktiviert. Diagnoseereignisse protokollieren Aufrufphasen, Ergebnisse und bereinigte Fehlermetadaten im PHP error_log. Die JSON-RPC-Stufe protokolliert zusätzlich bereinigte Anfrage- und Antwortinhalte von server/read/write; personenbezogene Moodle-Daten können dennoch erscheinen. Nur vorübergehend aktivieren und den Zugriff auf PHP-Protokolle beschränken.';
-$string['settingsdebugleveloff'] = 'Deaktiviert';
 $string['settingsdebuglevelevents'] = 'Aktiviert: Diagnoseereignisse';
 $string['settingsdebuglevelmessages'] = 'Aktiviert: Diagnoseereignisse und JSON-RPC-Nachrichten';
+$string['settingsdebugleveloff'] = 'Deaktiviert';

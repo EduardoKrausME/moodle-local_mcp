@@ -99,7 +99,7 @@ final class activity_replacement {
             if (!empty($instance->completioninteractive)) {
                 throw new api_exception("completion_target_interactive", 409, "", ["targetcmid" => $targetid]);
             }
-            // mod_mcp only records views of published content.
+            // The mod_mcp plugin only records views of published content.
             if (empty($instance->publishedrevision)) {
                 throw new api_exception("completion_target_not_published", 409, "", ["targetcmid" => $targetid]);
             }

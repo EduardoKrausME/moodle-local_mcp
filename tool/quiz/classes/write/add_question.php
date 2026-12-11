@@ -176,7 +176,6 @@ final class add_question extends base_tool {
             $records[] = [$row, array_values($answers), $options];
         }
         return hash("sha256", json_encode($records, JSON_INVALID_UTF8_SUBSTITUTE));
-
     }
 
     /**
