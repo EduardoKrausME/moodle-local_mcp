@@ -85,6 +85,7 @@ final class registry {
             \local_mcp\write\tool\mcp_upload_finalize::class,
             \local_mcp\write\tool\mcp_upload_abort::class,
             workflow_sequence::class,
+            tool\render_workflow::class,
             copy_activity_images::class,
             delete_course_module::class,
             move_activity::class,

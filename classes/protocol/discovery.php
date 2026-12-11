@@ -93,7 +93,9 @@ final class discovery {
             . "Prepare, preview, approve, execute and check exactly one item at a time. "
             . "Pass workflow_id and workflow_step to each planned WRITE operation. "
             . "Do not preview or perform later items before the user selects Next. "
-            . "After a successful confirmed WRITE, present the Next action supplied by the connector. "
+            . "After a successful confirmed WRITE, verify the result and call render_workflow with the existing "
+            . "workflow_id and courseid to show the optional Next button. If the UI is unavailable, use the text Next action. "
+            . "Ordinary WRITE tools do not render a UI. "
             . "Next advances the workflow plan only; it never approves or executes a Moodle WRITE. "
             . "Do not silently advance, batch confirmations, or claim that a preview changed Moodle.";
     }

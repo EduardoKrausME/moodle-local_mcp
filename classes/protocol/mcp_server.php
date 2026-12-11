@@ -432,7 +432,9 @@ final class mcp_server {
             }
             $visible = true;
             foreach (extension_manager::access_policies() as $policy) {
-                if (!$policy->tool_visible($identity->userid, $name, $iswrite)) {
+                if (!$policy->tool_visible($identity->userid, $name, $iswrite) ||
+                        ($tool instanceof \local_mcp\write\tool\render_workflow &&
+                            !$policy->tool_visible($identity->userid, "workflow_sequence", true))) {
                     $visible = false;
                     break;
                 }
@@ -446,6 +448,7 @@ final class mcp_server {
                 if ($invalid) {
                     continue;
                 }
+                $isrender = $tool instanceof \local_mcp\write\tool\render_workflow;
                 $item = [
                     'name' => $tool->get_name(),
                     'title' => $tool->get_title(),
@@ -457,20 +460,13 @@ final class mcp_server {
                             . 'Show the preview and obtain explicit user approval before retrying with confirmation_token.'
                             : ''),
                     'inputSchema' => $schema,
-                    // Clients without MCP Apps continue using the ordinary text response.
-                    "_meta" => $iswrite ? [
-                        "ui" => [
-                            "resourceUri" => "ui://local-mcp/workflow-next",
-                            "visibility" => ["model"],
-                        ],
-                        "openai/outputTemplate" => "ui://local-mcp/workflow-next",
-                        "openai/widgetAccessible" => false,
-                    ] : (object)[],
+                    // Only the dedicated renderer has a UI resource. Keep operational writes model-only.
+                    "_meta" => $this->tool_ui_meta($tool, $iswrite),
 
                     'annotations' => [
-                        'readOnlyHint' => !$iswrite,
-                        'destructiveHint' => $iswrite && $tool->is_destructive(),
-                        'idempotentHint' => !$iswrite,
+                        "readOnlyHint" => !$iswrite || $isrender,
+                        "destructiveHint" => $iswrite && $tool->is_destructive(),
+                        "idempotentHint" => !$iswrite || $isrender,
                         'openWorldHint' => false,
                     ],
                 ];
@@ -485,6 +481,25 @@ final class mcp_server {
             }
         }
         return $out;
+    }
+
+    /**
+     * Describe presentation separately from operational tool access.
+     *
+     * @param object $tool Tool provider.
+     * @param bool $iswrite Whether this tool requires the WRITE scope.
+     * @return array|object
+     */
+    private function tool_ui_meta(object $tool, bool $iswrite) {
+        if (!$iswrite) {
+            return (object)[];
+        }
+        $meta = ["ui" => ["visibility" => ["model"]], "openai/widgetAccessible" => false];
+        if ($tool instanceof \local_mcp\write\tool\render_workflow) {
+            $meta["ui"]["resourceUri"] = "ui://local-mcp/workflow-next";
+            $meta["openai/outputTemplate"] = "ui://local-mcp/workflow-next";
+        }
+        return $meta;
     }
 
     /**
@@ -505,7 +520,7 @@ final class mcp_server {
                     . 'Then repeat the same tool with identical original arguments plus this token.',
             ];
         }
-        if ($iswrite && $tool->get_name() !== "workflow_sequence") {
+        if ($iswrite && !in_array($tool->get_name(), ["workflow_sequence", "render_workflow"], true)) {
             $schema["properties"]["workflow_id"] = [
                 "type" => "string", "pattern" => "^[a-f0-9]{24}$",
                 "description" => "Optional ID returned by workflow_sequence. "
@@ -632,7 +647,7 @@ final class mcp_server {
         $confirmationarguments = $arguments;
         $workflowid = "";
         $workflowstep = 0;
-        if ($iswrite && $name !== "workflow_sequence") {
+        if ($iswrite && !in_array($name, ["workflow_sequence", "render_workflow"], true)) {
             $workflowid = (string)($arguments["workflow_id"] ?? "");
             $workflowstep = (int)($arguments["workflow_step"] ?? 0);
             unset($arguments["workflow_id"], $arguments["workflow_step"]);
@@ -645,6 +660,10 @@ final class mcp_server {
         // Recheck at execution, including previews and confirmation retries.
         foreach (extension_manager::access_policies() as $policy) {
             $policy->authorize_tool($identity->userid, $name, $iswrite, $context, $arguments);
+            if ($tool instanceof \local_mcp\write\tool\render_workflow) {
+                $policy->authorize_tool($identity->userid, "workflow_sequence", true, $context,
+                    ["action" => "status", "courseid" => $arguments["courseid"], "workflow_id" => $arguments["workflow_id"]]);
+            }
         }
         if ($workflowid !== "") {
             $generation = sequence::assert_current($workflowid, $identity, $workflowstep, $name, $context);

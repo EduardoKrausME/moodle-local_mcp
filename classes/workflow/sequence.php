@@ -169,7 +169,7 @@ final class sequence {
             }
             $tool = (string)($item["tool"] ?? "");
             $title = trim((string)($item["title"] ?? ""));
-            if ($tool === "workflow_sequence" || !isset($available[$tool]) ||
+            if (in_array($tool, ["workflow_sequence", "render_workflow"], true) || !isset($available[$tool]) ||
                     $title === "" || core_text::strlen($title) > 160) {
                 throw new api_exception("invalid_workflow_items", 400);
             }

@@ -138,3 +138,17 @@ test("reject unsupported protocol version and unrelated message origins", async 
     assert.equal(h.sent.filter(x => x.method === "ui/notifications/initialized").length, 0);
     assert.equal(h.element("status").textContent, "unsupported");
 });
+
+test("dedicated render result missing workflow remains visible without actions", async () => {
+    const h = harness();
+    h.receive({id: h.sent[0].id, result: {protocolVersion: "2026-01-26", hostCapabilities: {message: {text: {}}}}});
+    await tick();
+    h.receive({method: "ui/notifications/tool-result", params: {structuredContent: h.output}});
+    assert.equal(h.element("next").hidden, false);
+    h.receive({method: "ui/notifications/tool-result", params: {structuredContent: {}}});
+    assert.equal(h.element("panel").hidden, false);
+    assert.equal(h.element("status").textContent, "nodata");
+    assert.equal(h.element("next").hidden, true);
+    h.element("next").click();
+    assert.ok(!h.sent.some(x => x.method === "ui/message" || x.method === "tools/call"));
+});

@@ -49,7 +49,7 @@ final class workflow_sequence extends base_tool {
         return "For requests with multiple Moodle changes, start an ordered workflow with item titles and "
             . "the exact WRITE tool name for each item. Prepare and confirm only its current step; attach "
             . "workflow_id and workflow_step to the ordinary WRITE tool call. After a successful confirmed "
-            . "WRITE, the result contains workflow progress and, on supported hosts, a Next button. "
+            . "WRITE, the result contains workflow progress. Call render_workflow separately to show the optional Next button. "
             . "Calling next only advances the plan; it never authorizes or executes a Moodle WRITE. "
             . "Retry reopens only failed idempotent move_activity stages; a fresh preview and confirmation are required. "
             . "Status and cancel require the original course and connection. Never invent progress.";

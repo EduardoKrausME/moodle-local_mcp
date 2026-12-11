@@ -162,10 +162,24 @@ final class workflow_sequence_test extends advanced_testcase {
             $indexed[$tool["name"]] = $tool;
         }
         $this->assertArrayHasKey("workflow_sequence", $indexed);
-        $this->assertSame("ui://local-mcp/workflow-next",
-            $indexed["create_section"]["_meta"]["ui"]["resourceUri"]);
-        $this->assertSame(["model"], $indexed["create_section"]["_meta"]["ui"]["visibility"]);
-        $this->assertFalse($indexed["create_section"]["_meta"]["openai/widgetAccessible"]);
+        $this->assertArrayHasKey("render_workflow", $indexed);
+        foreach ($indexed as $name => $definition) {
+            $this->assertSame(["model"], $definition["_meta"]["ui"]["visibility"]);
+            $this->assertFalse($definition["_meta"]["openai/widgetAccessible"]);
+            if ($name !== "render_workflow") {
+                $this->assertArrayNotHasKey("resourceUri", $definition["_meta"]["ui"]);
+                $this->assertArrayNotHasKey("openai/outputTemplate", $definition["_meta"]);
+            }
+        }
+        $render = $indexed["render_workflow"];
+        $this->assertSame("ui://local-mcp/workflow-next", $render["_meta"]["ui"]["resourceUri"]);
+        $this->assertSame($render["_meta"]["ui"]["resourceUri"], $render["_meta"]["openai/outputTemplate"]);
+        $this->assertTrue($render["annotations"]["readOnlyHint"]);
+        $this->assertFalse($render["annotations"]["destructiveHint"]);
+        $this->assertSame(["courseid", "workflow_id"], $render["inputSchema"]["required"]);
+        $this->assertSame(["courseid", "workflow_id"], array_keys((array)$render["inputSchema"]["properties"]));
+        $readonly = new authenticated_identity(2, "test", ["mcp:read"]);
+        $this->assertSame([], $method->invoke(new mcp_server("write"), $readonly));
         // JSON Schema properties must be JSON objects after tool_schema::normalize().
         $sectionproperties = $indexed["create_section"]["inputSchema"]["properties"];
         $workflowproperties = $indexed["workflow_sequence"]["inputSchema"]["properties"];
@@ -175,4 +189,38 @@ final class workflow_sequence_test extends advanced_testcase {
         $this->assertFalse(property_exists($workflowproperties, "workflow_step"));
         $this->assertArrayHasKey("resources", discovery::capabilities());
     }
+    /**
+     * The renderer observes the original connection's current state without changing it.
+     *
+     * @covers \local_mcp\write\tool\render_workflow
+     * @return void
+     */
+    public function test_renderer_only_reads_authoritative_state(): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity(2, "oauth", ["mcp:write"], 101, 102);
+        $items = [
+            ["title" => "One", "tool" => "create_section"],
+            ["title" => "Two", "tool" => "create_section"],
+        ];
+        $state = sequence::start($identity, (int)$course->id, $items);
+        $renderer = new \local_mcp\write\tool\render_workflow();
+        $arguments = ["courseid" => (int)$course->id, "workflow_id" => $state["id"]];
+        $this->assertFalse($renderer->requires_confirmation());
+        $this->assertFalse($renderer->supports_dry_run());
+        $this->assertSame("moodle/course:update", $renderer->get_required_capability());
+        $this->assertEquals(["workflow" => $state], $renderer->execute($arguments, $identity));
+        $this->assertEquals($state, sequence::status($state["id"], $identity, (int)$course->id));
+        $other = new authenticated_identity(2, "oauth", ["mcp:write"], 101, 103);
+        try {
+            $renderer->execute($arguments, $other);
+            $this->fail("Another connection must not see the workflow.");
+        } catch (api_exception $e) {
+            $this->assertSame("workflow_not_found", $e->machinecode);
+        }
+        $items[0]["tool"] = "render_workflow";
+        $this->expectException(api_exception::class);
+        sequence::start($identity, (int)$course->id, $items);
+    }
+
 }

@@ -189,8 +189,9 @@
       setStatus("toolerror"); return;
     }
     if (!workflow) {
-      // This resource is associated with WRITE tools; ordinary non-workflow results need no panel.
-      panel.hidden = true;
+      // The dedicated renderer must return an authoritative workflow snapshot.
+      panel.hidden = false;
+      setStatus("nodata");
       return;
     }
     panel.hidden = false;
