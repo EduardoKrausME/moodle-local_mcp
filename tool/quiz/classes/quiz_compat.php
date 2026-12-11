@@ -55,6 +55,31 @@ final class quiz_compat {
         quiz_update_sumgrades($quiz);
     }
     /**
+     * Change the maximum grade using Moodle's native calculator.
+     *
+     * @param int $quizid Quiz instance.
+     * @param float $grade New maximum.
+     */
+    public static function set_maximum_grade(int $quizid, float $grade): void {
+        global $CFG, $DB;
+        if (class_exists(\mod_quiz\quiz_settings::class)) {
+            $calculator = \mod_quiz\quiz_settings::create($quizid)->get_grade_calculator();
+            if (method_exists($calculator, "update_quiz_maximum_grade")) {
+                $calculator->update_quiz_maximum_grade($grade);
+                return;
+            }
+        }
+        require_once($CFG->dirroot . "/mod/quiz/locallib.php");
+        $quiz = $DB->get_record("quiz", ["id" => $quizid], "*", MUST_EXIST);
+        // The legacy API expects the module form's instance ID.
+        $quiz->instance = $quiz->id;
+        if (!quiz_set_grade($grade, $quiz)) {
+            throw new \local_mcp\exception\api_exception("invalid_params", 409,
+                get_string("quizgradeupdatefailed", "mcptool_quiz"));
+        }
+    }
+
+    /**
      * Update the one student's final grade through the version's native Quiz API.
      */
     public static function recompute_final_grade(int $quizid, int $userid): void {

@@ -57,7 +57,7 @@ final class update_activity extends \local_mcp\write\tool\base_tool {
      * @return string Return value.
      */
     public function get_description(): string {
-        return "Update quiz name, instructions and timing without altering unrelated settings.";
+        return "Update quiz settings without altering unrelated settings; grade changes require no historical grades.";
     }
 
     /**
@@ -83,6 +83,7 @@ final class update_activity extends \local_mcp\write\tool\base_tool {
             "timeclose" => ["type" => "integer", "minimum" => 0],
             "timelimit" => ["type" => "integer", "minimum" => 0],
             "attempts" => ["type" => "integer", "minimum" => 0],
+            "grade" => ["type" => "number", "minimum" => 0, "maximum" => 99999.99999],
             "preferredbehaviour" => ["type" => "string", "enum" => ["deferredfeedback", "immediatefeedback", "interactive"]],
             "shuffleanswers" => ["type" => "boolean"],
             "overallfeedback" => ["type" => "string", "maxLength" => 30000,

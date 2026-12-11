@@ -158,4 +158,108 @@ final class quiz_tools_test extends advanced_testcase {
         $this->assertSame($old->preferredbehaviour, $new->preferredbehaviour);
     }
 
+
+    /**
+     * Native grade transitions retain the grade item and preserve unrelated teacher grades.
+     */
+    public function test_native_maximum_grade_update(): void {
+        global $DB, $CFG, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        require_once($CFG->libdir . "/gradelib.php");
+        $course = $this->getDataGenerator()->create_course();
+        $student = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($student->id, $course->id, "student");
+        $other = $this->getDataGenerator()->create_module("quiz", ["course" => $course->id, "grade" => 10]);
+        grade_update("mod/quiz", $course->id, "mod", "quiz", $other->id, 0,
+            ["userid" => $student->id, "rawgrade" => 7]);
+        $otheritem = $DB->get_record("grade_items", ["itemmodule" => "quiz", "iteminstance" => $other->id], "*", MUST_EXIST);
+        $othergrade = $DB->get_record("grade_grades", ["itemid" => $otheritem->id, "userid" => $student->id], "*", MUST_EXIST);
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $creator = new \mcptool_quiz\write\create_activity();
+        $quiz = $creator->execute(["courseid" => $course->id, "sectionnum" => 0,
+            "name" => "Maximum grade", "grade" => 0, "completion_disabled" => true], $identity);
+        $params = ["itemmodule" => "quiz", "iteminstance" => $quiz["instanceid"], "itemtype" => "mod"];
+        $args = ["cmid" => $quiz["cmid"], "grade" => 10, "overallfeedback" => ""];
+        $preview = quiz_service::update_preview($args, $identity);
+        $this->assertFalse($DB->record_exists("grade_items", $params));
+        $args["expected_settings_sha256"] = $preview["settings_sha256"];
+        quiz_service::update($args, $identity);
+        $item = $DB->get_record("grade_items", $params, "*", MUST_EXIST);
+        $this->assertEquals(10, $item->grademax);
+        quiz_service::update(["cmid" => $quiz["cmid"], "grade" => 20], $identity);
+        $this->assertEquals(20, $DB->get_field("grade_items", "grademax", ["id" => $item->id]));
+        $result = quiz_service::update(["cmid" => $quiz["cmid"], "grade" => 0], $identity);
+        $this->assertSame(1, $result["gradebook_item_count"]);
+        $this->assertSame(0.0, $result["grade"]);
+        $this->assertEquals(GRADE_TYPE_NONE, $DB->get_field("grade_items", "gradetype", ["id" => $item->id]));
+        $this->assertEquals($otheritem->grademax, $DB->get_field("grade_items", "grademax", ["id" => $otheritem->id]));
+        $this->assertEquals($othergrade->rawgrade, $DB->get_field("grade_grades", "rawgrade", ["id" => $othergrade->id]));
+    }
+
+    /**
+     * Locked items cannot report a successful grade or name change.
+     */
+    public function test_locked_grade_item_rejects_update(): void {
+        global $DB, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module("quiz", ["course" => $course->id, "grade" => 10]);
+        $DB->set_field("grade_items", "locked", time(), ["itemmodule" => "quiz", "iteminstance" => $quiz->id]);
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        foreach ([["grade" => 20], ["name" => "Forbidden rename"]] as $change) {
+            try {
+                quiz_service::update($change + ["cmid" => $quiz->cmid], $identity);
+                $this->fail("A locked item allowed a change.");
+            } catch (api_exception $exception) {
+                $this->assertSame("invalid_params", $exception->machinecode);
+            }
+        }
+        $this->assertEquals(10, $DB->get_field("quiz", "grade", ["id" => $quiz->id]));
+        $this->assertSame($quiz->name, $DB->get_field("quiz", "name", ["id" => $quiz->id]));
+    }
+
+    /**
+     * Teacher gradebook entries block maximum grade changes even without a quiz attempt.
+     */
+    public function test_grade_update_rejects_existing_gradebook_entry(): void {
+        global $DB, $CFG, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        require_once($CFG->libdir . "/gradelib.php");
+        $course = $this->getDataGenerator()->create_course();
+        $student = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($student->id, $course->id, "student");
+        $quiz = $this->getDataGenerator()->create_module("quiz", ["course" => $course->id, "grade" => 10]);
+        grade_update("mod/quiz", $course->id, "mod", "quiz", $quiz->id, 0,
+            ["userid" => $student->id, "rawgrade" => 7]);
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        try {
+            quiz_service::update_preview(["cmid" => $quiz->cmid, "grade" => 0], $identity);
+            $this->fail("An existing gradebook entry did not block the update.");
+        } catch (api_exception $exception) {
+            $this->assertSame("invalid_params", $exception->machinecode);
+        }
+        $this->assertEquals(10, $DB->get_field("quiz", "grade", ["id" => $quiz->id]));
+    }
+
+    /**
+     * Ordinary settings updates retain the absence of a grade item.
+     */
+    public function test_ungraded_settings_update(): void {
+        global $DB, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $creator = new \mcptool_quiz\write\create_activity();
+        $quiz = $creator->execute(["courseid" => $course->id, "sectionnum" => 0,
+            "name" => "Ungraded", "grade" => 0], $identity);
+        $result = quiz_service::update(["cmid" => $quiz["cmid"], "name" => "New name",
+            "review" => ["immediately_after" => ["attempt" => true, "generalfeedback" => true]]], $identity);
+        $this->assertSame(0, $result["gradebook_item_count"]);
+        $this->assertSame(0.0, $result["grade"]);
+        $this->assertFalse($DB->record_exists("grade_items", ["itemmodule" => "quiz", "iteminstance" => $quiz["instanceid"]]));
+    }
 }

@@ -180,8 +180,67 @@ final class quiz_service {
                 ? quiz_feedback_service::preview((int)$quiz->id)
                 : $quiz->$field;
         }
+        $items = self::grade_items($quiz);
+        $maximum = $changes["grade"] ?? (float)$quiz->grade;
         return ["cmid" => (int)$a["cmid"], "before" => $before, "after" => $changes,
+            "gradebook" => ["existing_item_count" => count($items), "maximum_grade" => $maximum,
+                "existing_items_retained" => true, "item_expected" => $maximum > 0 || count($items) > 0],
             "settings_sha256" => self::settings_hash($quiz)];
+    }
+
+    /**
+     * Fetch only gradebook items associated with this quiz.
+     *
+     * @param object $quiz Native quiz record.
+     * @return array
+     */
+    private static function grade_items(object $quiz): array {
+        global $DB;
+        return $DB->get_records("grade_items", ["courseid" => $quiz->course, "itemtype" => "mod",
+            "itemmodule" => "quiz", "iteminstance" => $quiz->id], "id ASC");
+    }
+
+    /**
+     * Reject synchronization with a locked grade item.
+     *
+     * @param array $items Target items.
+     */
+    private static function require_unlocked_items(array $items): void {
+        foreach ($items as $item) {
+            if (!empty($item->locked) || (!empty($item->locktime) && $item->locktime <= time())) {
+                throw new api_exception("invalid_params", 409, get_string("quizgradeitemlocked", "mcptool_quiz"));
+            }
+        }
+    }
+
+    /**
+     * Protect existing assessments before a maximum-grade change.
+     *
+     * @param object $quiz Native quiz record.
+     * @param float $grade New maximum.
+     * @param array $a Requested changes.
+     */
+    private static function validate_grade_change(object $quiz, float $grade, array $a): void {
+        global $DB;
+        if (quiz_has_attempts($quiz->id) || $DB->record_exists("quiz_grades", ["quiz" => $quiz->id])) {
+            throw new api_exception("quiz_has_attempts", 409);
+        }
+        $items = self::grade_items($quiz);
+        self::require_unlocked_items($items);
+        foreach ($items as $item) {
+            if ((int)$item->itemnumber !== 0 || !empty($item->calculation) ||
+                    (float)$item->gradepass > $grade || $DB->record_exists("grade_grades", ["itemid" => $item->id])) {
+                throw new api_exception("invalid_params", 409, get_string("quizgradehistory", "mcptool_quiz"));
+            }
+        }
+        $cm = get_coursemodule_from_instance("quiz", $quiz->id, $quiz->course, false, MUST_EXIST);
+        if ($grade === 0.0 && (int)$cm->completion === 2 && $cm->completiongradeitemnumber !== null) {
+            throw new api_exception("invalid_params", 409, get_string("quizgradecompletion", "mcptool_quiz"));
+        }
+        if ($DB->record_exists("quiz_feedback", ["quizid" => $quiz->id]) &&
+                !array_key_exists("overallfeedback", $a) && !array_key_exists("overallfeedback_bands", $a)) {
+            throw new api_exception("invalid_params", 409, get_string("quizgradefeedback", "mcptool_quiz"));
+        }
     }
 
     /**
@@ -195,7 +254,14 @@ final class quiz_service {
         $feedback = $DB->get_records("quiz_feedback", ["quizid" => $quiz->id], "id ASC");
         $fields = (array)$quiz;
         ksort($fields);
-        return hash("sha256", json_encode([$fields, array_values($feedback), self::layout_hash((int)$quiz->id)]));
+        $items = self::grade_items($quiz);
+        $counts = [];
+        foreach ($items as $item) {
+            $counts[] = $DB->count_records("grade_grades", ["itemid" => $item->id]);
+        }
+        return hash("sha256", json_encode([
+            $fields, array_values($feedback), self::layout_hash((int)$quiz->id), array_values($items), $counts,
+        ]));
     }
 
     /**
@@ -219,7 +285,19 @@ final class quiz_service {
                     : ($field === "intro" ? clean_text($a[$field], FORMAT_HTML) : (int)$a[$field]);
             }
         }
-        if (array_intersect(["preferredbehaviour", "shuffleanswers", "review", "overallfeedback", "overallfeedback_bands"], array_keys($a))) {
+        if (array_key_exists("grade", $a)) {
+            $grade = (float)$a["grade"];
+            if (!is_finite($grade) || $grade < 0 || $grade > 99999.99999 || abs(round($grade, 5) - $grade) > 1e-10) {
+                throw new api_exception("invalid_params", 400, get_string("quizgradeinvalid", "mcptool_quiz"));
+            }
+            $grade = round($grade, 5);
+            if ($grade !== (float)$quiz->grade) {
+                self::validate_grade_change($quiz, $grade, $a);
+            }
+            $changes["grade"] = $grade;
+        }
+        if (array_intersect(["preferredbehaviour", "shuffleanswers", "review", "overallfeedback",
+                "overallfeedback_bands"], array_keys($a))) {
             if (quiz_has_attempts($quiz->id)) {
                 throw new api_exception("quiz_has_attempts", 409);
             }
@@ -234,7 +312,7 @@ final class quiz_service {
                     throw new api_exception("invalid_params", 400, get_string("quizfeedbackconflict", "mcptool_quiz"));
                 }
                 $changes["overallfeedback_bands"] = quiz_feedback_service::normalize_bands(
-                    $a["overallfeedback_bands"], (float)$quiz->grade);
+                    $a["overallfeedback_bands"], $changes["grade"] ?? (float)$quiz->grade);
             } else if (array_key_exists("overallfeedback", $a)) {
                 $changes["overallfeedback"] = clean_text($a["overallfeedback"], FORMAT_HTML);
             }
@@ -251,6 +329,9 @@ final class quiz_service {
         $close = (int)($changes["timeclose"] ?? $quiz->timeclose);
         if ($open && $close && $close <= $open) {
             throw new api_exception("invalid_quiz_dates", 400);
+        }
+        if (array_intersect(["reviewmarks", "reviewmaxmarks", "timeclose", "name"], array_keys($changes))) {
+            self::require_unlocked_items(self::grade_items($quiz));
         }
         return $changes;
     }
@@ -283,13 +364,22 @@ final class quiz_service {
         $changes = self::update_changes($quiz, $a);
         $changed = array_keys($changes);
         $record = (object)(["id" => $quiz->id, "timemodified" => time()] + $changes);
-        unset($record->overallfeedback, $record->overallfeedback_bands);
+        unset($record->overallfeedback, $record->overallfeedback_bands, $record->grade);
+        $beforeitems = self::grade_items($quiz);
+        $gradechanged = isset($changes["grade"]) && $changes["grade"] !== (float)$quiz->grade;
         if (array_key_exists("intro", $changes)) {
             $record->introformat = FORMAT_HTML;
         }
         $transaction = $DB->start_delegated_transaction();
         try {
             $DB->update_record("quiz", $record);
+            if ($gradechanged) {
+                // Avoid rescaling feedback ranges that were explicitly selected for replacement.
+                if (array_key_exists("overallfeedback", $changes) || array_key_exists("overallfeedback_bands", $changes)) {
+                    quiz_feedback_service::replace_bands((int)$quiz->id, (int)$context->id, []);
+                }
+                quiz_compat::set_maximum_grade((int)$quiz->id, $changes["grade"]);
+            }
             $updated = $DB->get_record("quiz", ["id" => $quiz->id], "*", MUST_EXIST);
             if (array_key_exists("overallfeedback_bands", $changes)) {
                 quiz_feedback_service::replace_bands((int)$updated->id, (int)$context->id, $changes["overallfeedback_bands"]);
@@ -300,14 +390,38 @@ final class quiz_service {
             if (array_intersect($changed, ["timeopen", "timeclose", "timelimit"])) {
                 quiz_update_open_attempts(["quizid" => $quiz->id]);
             }
-            if (array_intersect($changed, ["reviewmarks", "reviewmaxmarks", "timeclose", "name"])) {
-                quiz_grade_item_update($updated);
+            if (array_intersect($changed, ["reviewmarks", "reviewmaxmarks", "timeclose", "name"]) &&
+                    quiz_grade_item_update($updated) !== GRADE_UPDATE_OK) {
+                throw new api_exception("invalid_params", 409, get_string("quizgradeupdatefailed", "mcptool_quiz"));
+            }
+            $items = self::grade_items($updated);
+            if ((float)$updated->grade !== ($changes["grade"] ?? (float)$quiz->grade) ||
+                    array_diff_key($beforeitems, $items) ||
+                    ((float)$updated->grade === 0.0 && !$beforeitems && $items)) {
+                throw new api_exception("invalid_params", 409, get_string("quizgradeupdatefailed", "mcptool_quiz"));
+            }
+            if ($gradechanged) {
+                require_once($CFG->libdir . "/gradelib.php");
+                $primary = array_filter($items, function($item) {
+                    return (int)$item->itemnumber === 0;
+                });
+                if ((float)$updated->grade > 0 && count($primary) !== 1) {
+                    throw new api_exception("invalid_params", 409, get_string("quizgradeupdatefailed", "mcptool_quiz"));
+                }
+                foreach ($primary as $item) {
+                    $type = (float)$updated->grade > 0 ? GRADE_TYPE_VALUE : GRADE_TYPE_NONE;
+                    if ((int)$item->gradetype !== $type ||
+                            ($type === GRADE_TYPE_VALUE && (float)$item->grademax !== (float)$updated->grade)) {
+                        throw new api_exception("invalid_params", 409, get_string("quizgradeupdatefailed", "mcptool_quiz"));
+                    }
+                }
             }
             quiz_delete_previews($updated);
             rebuild_course_cache($cm->course, true);
             \core\event\course_module_updated::create_from_cm($cm)->trigger();
             $transaction->allow_commit();
             return ["updated" => true, "cmid" => (int)$cm->id, "fields" => $changed,
+                "grade" => (float)$updated->grade, "gradebook_item_count" => count($items),
                 "settings_sha256" => self::settings_hash($updated)];
         } catch (\Throwable $exception) {
             $transaction->rollback($exception);

@@ -280,8 +280,9 @@ final class create_activity extends activity_create_base {
                 "courseid" => $result["courseid"], "itemmodule" => "quiz",
                 "iteminstance" => $result["instanceid"], "itemtype" => "mod",
             ]);
-            if (isset($arguments["grade"]) && (float)$arguments["grade"] === 0.0 &&
-                    $result["gradebook_item_count"] !== 0) {
+            $grade = (float)$DB->get_field("quiz", "grade", ["id" => $result["instanceid"]], MUST_EXIST);
+            if ((float)$plan["settings"]["grade"] === 0.0 &&
+                    ($grade !== 0.0 || $result["gradebook_item_count"] !== 0)) {
                 throw new api_exception("invalid_params", 409, get_string("quizunexpectedgradeitem", "mcptool_quiz"));
             }
             $result["shufflequestions"] = (bool)($arguments["shufflequestions"] ?? false);
