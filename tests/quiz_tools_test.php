@@ -187,6 +187,10 @@ final class quiz_tools_test extends advanced_testcase {
         quiz_service::update($args, $identity);
         $item = $DB->get_record("grade_items", $params, "*", MUST_EXIST);
         $this->assertEquals(10, $item->grademax);
+        grade_regrade_final_grades($course->id);
+        $placeholder = $DB->get_record("grade_grades", ["itemid" => $item->id, "userid" => $student->id], "*", MUST_EXIST);
+        $this->assertNull($placeholder->rawgrade);
+        $this->assertNull($placeholder->finalgrade);
         quiz_service::update(["cmid" => $quiz["cmid"], "grade" => 20], $identity);
         $this->assertEquals(20, $DB->get_field("grade_items", "grademax", ["id" => $item->id]));
         $result = quiz_service::update(["cmid" => $quiz["cmid"], "grade" => 0], $identity);
@@ -242,6 +246,43 @@ final class quiz_tools_test extends advanced_testcase {
             $this->assertSame("invalid_params", $exception->machinecode);
         }
         $this->assertEquals(10, $DB->get_field("quiz", "grade", ["id" => $quiz->id]));
+    }
+
+    /**
+     * Empty aggregation rows must not bypass protection for actual grades or teacher settings.
+     */
+    public function test_grade_update_protects_individual_grade_data(): void {
+        global $DB, $CFG, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        require_once($CFG->libdir . "/gradelib.php");
+        $course = $this->getDataGenerator()->create_course();
+        $student = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($student->id, $course->id, "student");
+        $quiz = $this->getDataGenerator()->create_module("quiz", ["course" => $course->id, "grade" => 10]);
+        $item = $DB->get_record("grade_items", ["itemmodule" => "quiz", "iteminstance" => $quiz->id], "*", MUST_EXIST);
+        $entry = new \grade_grade(["itemid" => $item->id, "userid" => $student->id], false);
+        $entry->insert("system");
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $args = ["cmid" => $quiz->cmid, "grade" => 20, "overallfeedback" => ""];
+        quiz_service::update_preview($args, $identity);
+        $original = $DB->get_record("grade_grades", ["id" => $entry->id], "*", MUST_EXIST);
+        $cases = ["rawgrade" => 0, "finalgrade" => 0, "feedback" => "Teacher feedback",
+            "information" => "Teacher note", "overridden" => time(), "excluded" => time(),
+            "locked" => time(), "locktime" => time() + 3600, "exported" => time(), "hidden" => 1];
+        foreach ($cases as $field => $value) {
+            $DB->set_field("grade_grades", $field, $value, ["id" => $entry->id]);
+            foreach (["update_preview", "update"] as $method) {
+                try {
+                    quiz_service::$method($args, $identity);
+                    $this->fail("Grade data did not block the maximum-grade change: " . $field);
+                } catch (api_exception $exception) {
+                    $this->assertSame("invalid_params", $exception->machinecode);
+                }
+            }
+            $this->assertEquals(10, $DB->get_field("quiz", "grade", ["id" => $quiz->id]));
+            $DB->set_field("grade_grades", $field, $original->$field, ["id" => $entry->id]);
+        }
     }
 
     /**

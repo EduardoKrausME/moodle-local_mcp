@@ -226,6 +226,30 @@ final class quiz_service {
     }
 
     /**
+     * Distinguish native empty aggregation rows from actual assessments.
+     *
+     * @param int $itemid Grade item ID.
+     * @return bool Whether grade data or individual grading settings exist.
+     */
+    private static function has_grade_records(int $itemid): bool {
+        global $DB;
+        // The gradebook creates empty rows during aggregation, even for quizzes with no attempts.
+        // Zero is a real grade, and feedback or individual settings also require preservation.
+        $assessment = "rawgrade IS NOT NULL OR finalgrade IS NOT NULL OR feedback IS NOT NULL
+            OR information IS NOT NULL OR overridden <> 0 OR excluded <> 0 OR locked <> 0
+            OR locktime <> 0 OR exported <> 0 OR hidden <> 0 OR rawscaleid IS NOT NULL
+            OR usermodified IS NOT NULL";
+        if ($DB->record_exists_select("grade_grades",
+                "itemid = :itemid AND ($assessment OR timecreated IS NOT NULL OR timemodified IS NOT NULL)",
+                ["itemid" => $itemid])) {
+            return true;
+        }
+        // Historical timestamps alone are normal, but previously recorded assessments still matter.
+        return $DB->record_exists_select("grade_grades_history", "itemid = :itemid AND ($assessment)",
+            ["itemid" => $itemid]);
+    }
+
+    /**
      * Protect existing assessments before a maximum-grade change.
      *
      * @param object $quiz Native quiz record.
@@ -241,7 +265,7 @@ final class quiz_service {
         self::require_unlocked_items($items);
         foreach ($items as $item) {
             if ((int)$item->itemnumber !== 0 || !empty($item->calculation) ||
-                    (float)$item->gradepass > $grade || $DB->record_exists("grade_grades", ["itemid" => $item->id])) {
+                    (float)$item->gradepass > $grade || self::has_grade_records((int)$item->id)) {
                 throw new api_exception("invalid_params", 409, get_string("quizgradehistory", "mcptool_quiz"));
             }
         }
