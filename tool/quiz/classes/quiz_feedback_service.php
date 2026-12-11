@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Manage a single overall feedback message for a quiz.
+ * Manage overall quiz feedback messages and graded ranges.
  *
  * @package   mcptool_quiz
  * @copyright 2026 Eduardo Kraus
@@ -24,10 +24,85 @@
 
 namespace mcptool_quiz;
 
+use local_mcp\exception\api_exception;
+
 /**
- * Manage single, grade-independent overall feedback without changing question feedback.
+ * Manage overall feedback without changing question feedback.
  */
 final class quiz_feedback_service {
+    /**
+     * Optional graded feedback bands, separate from the legacy single message.
+     *
+     * @return array
+     */
+    public static function bands_schema(): array {
+        return ["type" => "array", "minItems" => 1, "maxItems" => 20, "items" => [
+            "type" => "object", "additionalProperties" => false,
+            "required" => ["minimum_percentage", "text"],
+            "properties" => [
+                "minimum_percentage" => ["type" => "number", "minimum" => 0, "exclusiveMaximum" => 100],
+                "text" => ["type" => "string", "minLength" => 1, "maxLength" => 30000],
+            ],
+        ], "description" => "Descending grade thresholds in percent, ending at zero; requires a positive grade."];
+    }
+
+    /**
+     * Resolve percentage thresholds to the native five-decimal grade ranges.
+     *
+     * @param array $bands Requested feedback bands.
+     * @param float $grade Maximum quiz grade.
+     * @return array
+     */
+    public static function normalize_bands(array $bands, float $grade): array {
+        $grade = round($grade, 5);
+        if (!is_finite($grade) || $grade <= 0 || $grade > 99998.99999 || !$bands || count($bands) > 20) {
+            throw new api_exception("invalid_params", 400, get_string("quizfeedbackbandsinvalid", "mcptool_quiz"));
+        }
+        $upper = $grade + 1;
+        $previous = 100;
+        $rows = [];
+        foreach ($bands as $band) {
+            $band = (array)$band;
+            $percent = $band["minimum_percentage"] ?? null;
+            $text = $band["text"] ?? null;
+            if ((!is_int($percent) && !is_float($percent)) || !is_finite((float)$percent) ||
+                    $percent < 0 || $percent >= $previous || !is_string($text) || trim($text) === "") {
+                throw new api_exception("invalid_params", 400, get_string("quizfeedbackbandsinvalid", "mcptool_quiz"));
+            }
+            $minimum = round($grade * $percent / 100, 5);
+            if (($percent > 0 && ($minimum <= 0 || $minimum >= $grade)) || $minimum >= $upper) {
+                throw new api_exception("invalid_params", 400, get_string("quizfeedbackbandsinvalid", "mcptool_quiz"));
+            }
+            $rows[] = ["mingrade" => $minimum, "maxgrade" => $upper, "text" => clean_text($text, FORMAT_HTML)];
+            $upper = $minimum;
+            $previous = $percent;
+        }
+        if ((float)$previous !== 0.0) {
+            throw new api_exception("invalid_params", 400, get_string("quizfeedbackbandsinvalid", "mcptool_quiz"));
+        }
+        return $rows;
+    }
+
+    /**
+     * Fill native form editor values for graded feedback.
+     *
+     * @param object $info Native module form data.
+     * @param array $rows Validated feedback ranges.
+     */
+    public static function configure_bands(object $info, array $rows): void {
+        global $CFG;
+        require_once($CFG->libdir . "/filelib.php");
+        $info->feedbacktext = [];
+        $info->feedbackboundaries = [];
+        foreach ($rows as $row) {
+            $itemid = property_exists($info, "coursemodule") ? file_get_unused_draft_itemid() : 0;
+            $info->feedbacktext[] = ["text" => $row["text"], "format" => FORMAT_HTML, "itemid" => $itemid];
+            if ($row["mingrade"] > 0) {
+                $info->feedbackboundaries[] = number_format($row["mingrade"], 5, ".", "");
+            }
+        }
+    }
+
     /**
      * Build the native feedback editor data for a new quiz.
      *
@@ -70,17 +145,31 @@ final class quiz_feedback_service {
      * @param string $text Sanitized HTML.
      */
     public static function replace(object $quiz, int $contextid, string $text): void {
+        $rows = trim($text) === "" ? [] : [
+            ["mingrade" => 0, "maxgrade" => (float)$quiz->grade + 1, "text" => $text],
+        ];
+        self::replace_bands((int)$quiz->id, $contextid, $rows);
+    }
+
+    /**
+     * Replace feedback ranges inside the caller's settings transaction.
+     *
+     * @param int $quizid Quiz instance ID.
+     * @param int $contextid Module context ID.
+     * @param array $rows Validated and sanitized ranges.
+     */
+    public static function replace_bands(int $quizid, int $contextid, array $rows): void {
         global $DB;
-        $existing = $DB->get_records("quiz_feedback", ["quizid" => $quiz->id]);
+        $existing = $DB->get_records("quiz_feedback", ["quizid" => $quizid]);
         $fs = get_file_storage();
         foreach ($existing as $feedback) {
             $fs->delete_area_files($contextid, "mod_quiz", "feedback", $feedback->id);
         }
-        $DB->delete_records("quiz_feedback", ["quizid" => $quiz->id]);
-        if (trim($text) !== "") {
+        $DB->delete_records("quiz_feedback", ["quizid" => $quizid]);
+        foreach ($rows as $row) {
             $DB->insert_record("quiz_feedback", (object)[
-                "quizid" => $quiz->id, "feedbacktext" => $text, "feedbacktextformat" => FORMAT_HTML,
-                "mingrade" => 0, "maxgrade" => (float)$quiz->grade + 1,
+                "quizid" => $quizid, "feedbacktext" => $row["text"], "feedbacktextformat" => FORMAT_HTML,
+                "mingrade" => $row["mingrade"], "maxgrade" => $row["maxgrade"],
             ]);
         }
     }

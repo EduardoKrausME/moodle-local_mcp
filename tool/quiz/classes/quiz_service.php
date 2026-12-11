@@ -176,7 +176,8 @@ final class quiz_service {
         $changes = self::update_changes($quiz, $a);
         $before = [];
         foreach (array_keys($changes) as $field) {
-            $before[$field] = $field === "overallfeedback" ? quiz_feedback_service::preview((int)$quiz->id)
+            $before[$field] = in_array($field, ["overallfeedback", "overallfeedback_bands"], true)
+                ? quiz_feedback_service::preview((int)$quiz->id)
                 : $quiz->$field;
         }
         return ["cmid" => (int)$a["cmid"], "before" => $before, "after" => $changes,
@@ -218,7 +219,7 @@ final class quiz_service {
                     : ($field === "intro" ? clean_text($a[$field], FORMAT_HTML) : (int)$a[$field]);
             }
         }
-        if (array_intersect(["preferredbehaviour", "shuffleanswers", "review", "overallfeedback"], array_keys($a))) {
+        if (array_intersect(["preferredbehaviour", "shuffleanswers", "review", "overallfeedback", "overallfeedback_bands"], array_keys($a))) {
             if (quiz_has_attempts($quiz->id)) {
                 throw new api_exception("quiz_has_attempts", 409);
             }
@@ -228,7 +229,13 @@ final class quiz_service {
             if (array_key_exists("shuffleanswers", $a)) {
                 $changes["shuffleanswers"] = (int)$a["shuffleanswers"];
             }
-            if (array_key_exists("overallfeedback", $a)) {
+            if (array_key_exists("overallfeedback_bands", $a)) {
+                if (array_key_exists("overallfeedback", $a)) {
+                    throw new api_exception("invalid_params", 400, get_string("quizfeedbackconflict", "mcptool_quiz"));
+                }
+                $changes["overallfeedback_bands"] = quiz_feedback_service::normalize_bands(
+                    $a["overallfeedback_bands"], (float)$quiz->grade);
+            } else if (array_key_exists("overallfeedback", $a)) {
                 $changes["overallfeedback"] = clean_text($a["overallfeedback"], FORMAT_HTML);
             }
             if (array_key_exists("review", $a) || array_key_exists("preferredbehaviour", $a)) {
@@ -276,7 +283,7 @@ final class quiz_service {
         $changes = self::update_changes($quiz, $a);
         $changed = array_keys($changes);
         $record = (object)(["id" => $quiz->id, "timemodified" => time()] + $changes);
-        unset($record->overallfeedback);
+        unset($record->overallfeedback, $record->overallfeedback_bands);
         if (array_key_exists("intro", $changes)) {
             $record->introformat = FORMAT_HTML;
         }
@@ -284,7 +291,9 @@ final class quiz_service {
         try {
             $DB->update_record("quiz", $record);
             $updated = $DB->get_record("quiz", ["id" => $quiz->id], "*", MUST_EXIST);
-            if (array_key_exists("overallfeedback", $changes)) {
+            if (array_key_exists("overallfeedback_bands", $changes)) {
+                quiz_feedback_service::replace_bands((int)$updated->id, (int)$context->id, $changes["overallfeedback_bands"]);
+            } else if (array_key_exists("overallfeedback", $changes)) {
                 quiz_feedback_service::replace($updated, $context->id, $changes["overallfeedback"]);
             }
             quiz_update_events($updated);

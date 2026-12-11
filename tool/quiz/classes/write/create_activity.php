@@ -58,6 +58,10 @@ final class create_activity extends activity_create_base {
             "shuffleanswers" => ["type" => "boolean"],
             "completion_disabled" => ["type" => "boolean",
                 "description" => "Explicitly disable completion tracking for this activity."],
+            "completion" => ["type" => "integer", "enum" => [0, 1, 2],
+                "description" => "Completion mode: off, manual or automatic. Automatic requires a view or grade rule."],
+            "completion_requireview" => ["type" => "boolean"],
+            "completion_requiregrade" => ["type" => "boolean"],
             "shufflequestions" => ["type" => "boolean"],
             "prevent_duplicate" => ["type" => "boolean",
                 "description" => "Reject an existing quiz with the same name in this course section."],
@@ -65,6 +69,7 @@ final class create_activity extends activity_create_base {
             "preferredbehaviour" => ["type" => "string", "enum" => ["deferredfeedback", "immediatefeedback", "interactive"]],
             "overallfeedback" => ["type" => "string", "maxLength" => 30000,
                 "description" => "Single overall feedback text, independent of the grade."],
+            "overallfeedback_bands" => \mcptool_quiz\quiz_feedback_service::bands_schema(),
             "review" => \mcptool_quiz\quiz_review_service::schema(),
         ];
     }
@@ -95,20 +100,16 @@ final class create_activity extends activity_create_base {
         $info->shuffleanswers = (int)($a["shuffleanswers"] ?? false);
         $review = \mcptool_quiz\quiz_review_service::normalize($a["review"] ?? [], $info->preferredbehaviour);
         \mcptool_quiz\quiz_review_service::apply_to_form($info, $review);
-        if (array_key_exists("overallfeedback", $a)) {
+        if (array_key_exists("overallfeedback_bands", $a)) {
+            if (array_key_exists("overallfeedback", $a)) {
+                throw new api_exception("invalid_params", 400, get_string("quizfeedbackconflict", "mcptool_quiz"));
+            }
+            $rows = \mcptool_quiz\quiz_feedback_service::normalize_bands($a["overallfeedback_bands"], $info->grade);
+            \mcptool_quiz\quiz_feedback_service::configure_bands($info, $rows);
+        } else if (array_key_exists("overallfeedback", $a)) {
             \mcptool_quiz\quiz_feedback_service::configure($info, $a["overallfeedback"]);
         }
-        if (!empty($a["completion_disabled"])) {
-            $info->completion = 0;
-            $info->completionview = 0;
-            $info->completionusegrade = 0;
-            $info->completiongradeitemnumber = null;
-            $info->completionattemptsexhausted = 0;
-            $info->completionminattempts = 0;
-            $info->completionpass = 0;
-            $info->completionpassgrade = 0;
-            $info->completionexpected = 0;
-        }
+        $this->configure_completion($info, $a);
         $info->grademethod = QUIZ_GRADEHIGHEST;
         $info->navmethod = 'free';
         $info->overduehandling = 'autosubmit';
@@ -123,6 +124,47 @@ final class create_activity extends activity_create_base {
         $info->decimalpoints = (int)(get_config("quiz", "decimalpoints") ?: 0);
         $questiondp = get_config("quiz", "questiondecimalpoints");
         $info->questiondecimalpoints = $questiondp === false ? -1 : (int)$questiondp;
+    }
+
+    /**
+     * Apply explicit completion settings without replacing inherited defaults for old callers.
+     *
+     * @param stdClass $info Native module form data.
+     * @param array $a Requested settings.
+     */
+    private function configure_completion(stdClass $info, array $a): void {
+        global $CFG;
+        $disabled = !empty($a["completion_disabled"]);
+        $explicit = array_key_exists("completion", $a);
+        $rules = array_key_exists("completion_requireview", $a) || array_key_exists("completion_requiregrade", $a);
+        if (!$disabled && !$explicit && !$rules) {
+            return;
+        }
+        $mode = $explicit ? (int)$a["completion"] : 0;
+        $view = !empty($a["completion_requireview"]);
+        $grade = !empty($a["completion_requiregrade"]);
+        if (($disabled && $mode !== 0) || !in_array($mode, [0, 1, 2], true) ||
+                ($rules && (!$explicit || $mode !== 2)) || ($mode === 2 && !$view && !$grade) ||
+                ($grade && $info->grade <= 0)) {
+            throw new api_exception("invalid_params", 400, get_string("quizcompletioninvalid", "mcptool_quiz"));
+        }
+        if ($mode !== 0) {
+            require_once($CFG->libdir . "/completionlib.php");
+            $completion = new \completion_info(get_course((int)$a["courseid"]));
+            if (!$completion->is_enabled()) {
+                throw new api_exception("invalid_params", 400, get_string("quizcompletionunavailable", "mcptool_quiz"));
+            }
+        }
+        // An explicit policy replaces inherited rules, not the course's default settings.
+        $info->completion = $mode;
+        $info->completionview = (int)$view;
+        $info->completionusegrade = (int)$grade;
+        $info->completiongradeitemnumber = $grade ? 0 : null;
+        $info->completionattemptsexhausted = 0;
+        $info->completionminattempts = 0;
+        $info->completionpass = 0;
+        $info->completionpassgrade = 0;
+        $info->completionexpected = 0;
     }
 
     /**
@@ -218,6 +260,14 @@ final class create_activity extends activity_create_base {
             $cm = $DB->get_record("course_modules", ["id" => $result["cmid"]], "*", MUST_EXIST);
             if ((bool)$cm->visible !== $plan["visible"] || (int)$cm->section !== $plan["sectionid"]) {
                 throw new api_exception("quiz_layout_changed", 409, get_string("quizplanchanged", "mcptool_quiz"));
+            }
+            if (array_key_exists("completion", $arguments) || !empty($arguments["completion_disabled"])) {
+                $settings = $plan["settings"];
+                if ((int)$cm->completion !== $settings["completion"] ||
+                        (int)$cm->completionview !== $settings["completionview"] ||
+                        ($cm->completiongradeitemnumber !== null) !== (bool)$settings["completionusegrade"]) {
+                    throw new api_exception("quiz_layout_changed", 409, get_string("quizplanchanged", "mcptool_quiz"));
+                }
             }
             if (array_key_exists("shufflequestions", $arguments)) {
                 $section = $DB->get_record("quiz_sections", [

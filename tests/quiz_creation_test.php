@@ -247,4 +247,63 @@ final class quiz_creation_test extends advanced_testcase {
         $this->assertFalse($tool->preview($args, $identity)["visible"]);
         $this->assertFalse($tool->execute($args, $identity)["visible"]);
     }
+
+    /**
+     * Explicit completion modes match their persisted native rules.
+     */
+    public function test_explicit_completion_modes(): void {
+        global $DB, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config("enablecompletion", 1);
+        $course = $this->getDataGenerator()->create_course(["enablecompletion" => 1]);
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $tool = new \mcptool_quiz\write\create_activity();
+        $base = ["courseid" => $course->id, "sectionnum" => 0, "name" => "Completion mode", "visible" => false];
+        $cases = [
+            ["completion" => 0, "grade" => 0],
+            ["completion" => 1, "grade" => 0],
+            ["completion" => 2, "completion_requireview" => true, "grade" => 0],
+            ["completion" => 2, "completion_requiregrade" => true, "grade" => 10],
+        ];
+        foreach ($cases as $case) {
+            $args = $case + $base;
+            $plan = $tool->preview($args, $identity);
+            $args["expected_plan_sha256"] = $plan["plan_sha256"];
+            $result = $tool->execute($args, $identity);
+            $cm = $DB->get_record("course_modules", ["id" => $result["cmid"]], "*", MUST_EXIST);
+            $this->assertEquals($case["completion"], $cm->completion);
+            $this->assertEquals((int)!empty($case["completion_requireview"]), $cm->completionview);
+            $this->assertSame(!empty($case["completion_requiregrade"]), $cm->completiongradeitemnumber !== null);
+        }
+    }
+
+    /**
+     * Automatic completion must have explicit rules and grade-based rules need a grade.
+     */
+    public function test_explicit_completion_rejects_invalid_rules(): void {
+        global $DB, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config("enablecompletion", 1);
+        $course = $this->getDataGenerator()->create_course(["enablecompletion" => 1]);
+        $identity = new authenticated_identity($USER->id, "test", ["mcp:write"]);
+        $tool = new \mcptool_quiz\write\create_activity();
+        $base = ["courseid" => $course->id, "sectionnum" => 0, "name" => "Invalid completion", "grade" => 0];
+        $cases = [
+            ["completion" => 2],
+            ["completion" => 2, "completion_requiregrade" => true],
+            ["completion" => 1, "completion_disabled" => true],
+            ["completion" => 1, "completion_requireview" => true],
+        ];
+        foreach ($cases as $case) {
+            try {
+                $tool->preview($case + $base, $identity);
+                $this->fail("Invalid completion settings were accepted.");
+            } catch (api_exception $exception) {
+                $this->assertSame("invalid_params", $exception->machinecode);
+            }
+        }
+        $this->assertSame(0, $DB->count_records("quiz", ["course" => $course->id]));
+    }
 }
