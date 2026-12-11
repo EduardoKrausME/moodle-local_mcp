@@ -17,16 +17,19 @@
 /**
  * Regression tests for quiz review settings test.
  *
- * @package   mcptool_quiz
+ * @package   local_mcp
  * @copyright 2026 Eduardo Kraus {@link https://eduardokraus.com}
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-namespace mcptool_quiz;
+namespace local_mcp;
 
 use advanced_testcase;
 use local_mcp\exception\api_exception;
 use local_mcp\security\authenticated_identity;
+use mcptool_quiz\quiz_audit_service;
+use mcptool_quiz\quiz_service;
+use mcptool_quiz\quiz_review_service;
 
 /**
  * Regression tests for quiz MCP operations.
