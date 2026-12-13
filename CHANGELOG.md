@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.18 - 2026-12-13
+
+- Add `bulk_quiz_add_questions`: attach up to 100 existing bank questions across multiple quizzes and courses using one official preview and one single-use, state-bound confirmation. Validate each target's capabilities and extension access policies, reject duplicate bank entries and stale question or layout hashes, and simulate append-only pagination in request order.
+- Share native question attachment validation with `quiz_add_question`, acquire existing quiz locks in numeric CMID order, revalidate the approved plan under those locks, and execute the batch in one delegated database transaction with rollback on failure. Return individual slot and version results and final layout hashes; preserve original slots, maximum grades and protected settings. Native teacher preview attempts may be removed by Moodle; MCP locks do not serialize native UI writes.
+- Extend confirmed quiz creation, structure and version controls, feedback, review and completion settings, and administrative validation. Guard grade changes and preserve gradebook history; improve legacy Moodle compatibility and quiz listing context handling.
+- Fix resumable upload tool registration and database upgrades, add authenticated Moodle/MCP version discovery, and improve OAuth error reporting and diagnostic data protection.
+- Decouple operational tools from workflow presentation. Extend regression tests, including multi-course batch confirmation, stale state, permissions, duplicates and tool registration, and update the quiz documentation in English and Brazilian Portuguese.
+- Maintain compatibility with Moodle 3.10, 4.0, 4.5 and 5.3 on MariaDB and PostgreSQL.
+
+**Deployment:** install the updated plugin files, run Moodle's plugin upgrade, and refresh MCP discovery before using the batch tool. This release does not deploy to any Moodle instance.
+
+**Comparison:** [1.4.17...1.4.18](https://github.com/EduardoKrausME/moodle-local_mcp/compare/1.4.17...1.4.18)
+
+## Earlier development notes (retained)
+
 - Add atomic `bulk_quiz_add_questions` for up to 100 existing question attachments across courses, with one state-bound confirmation, per-context authorization, append-only pagination, ordered locks and rollback. Reuse individual native question attachment validation and mutation.
 
 - Standardize activity creation descriptions as sanitized HTML with a private format and course-page display enabled by default; accept explicit opt-out and keep the legacy label content alias.
