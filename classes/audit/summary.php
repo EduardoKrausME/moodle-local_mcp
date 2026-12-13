@@ -77,7 +77,7 @@ final class summary {
                 $metadata['result_ids'] = $resultids;
             }
             $counts = [];
-            foreach (['requested', 'created_count', 'skipped_count', 'updated_count', 'deleted_count'] as $key) {
+            foreach (['requested', 'created_count', 'added_count', 'skipped_count', 'updated_count', 'deleted_count'] as $key) {
                 if (isset($result[$key]) && is_int($result[$key]) && $result[$key] >= 0) {
                     $counts[$key] = $result[$key];
                 }
@@ -138,7 +138,7 @@ final class summary {
         }
         if (isset($metadata['counts']) && is_array($metadata['counts'])) {
             $counts = [];
-            foreach (['requested', 'created_count', 'skipped_count', 'updated_count', 'deleted_count'] as $key) {
+            foreach (['requested', 'created_count', 'added_count', 'skipped_count', 'updated_count', 'deleted_count'] as $key) {
                 $value = $metadata['counts'][$key] ?? null;
                 if (is_int($value) && $value >= 0) {
                     $counts[$key] = $value;

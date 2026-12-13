@@ -92,9 +92,21 @@
 <li><code>not_checked</code>: the fact is unavailable or cannot be interpreted on the installed Moodle version.</li>
 </ul>
 <p>The report includes the profile version, status counts, justification, recommendation, observed and expected values, evidence source, and a SHA-256 snapshot signature. The signature identifies the inspected state; it does not authorize or perform a write.</p>
+<h3 id="bulk-attachments">Bulk question attachments</h3>
+<p><code>bulk_quiz_add_questions</code> appends 1 to 100 existing questions across one or more quizzes, including different courses. Obtain one official preview and repeat the identical arguments with its confirmation token. <code>dry_run</code> only computes the plan. Read <code>quiz_get_question_slots</code> and the actual question bank IDs first.</p>
+<pre><code>{
+  "quizzes": [{
+    "cmid": 1497,
+    "questions": [
+      {"questionid": 647, "expected_bankentryid": 647, "page": 2, "maxmark": 1},
+      {"questionid": 648, "expected_bankentryid": 648, "page": 3, "maxmark": 1}
+    ]
+  }]
+}</code></pre>
+<p>Each quiz optionally accepts <code>expected_layout_sha256</code>, each question accepts <code>expected_question_sha256</code> and <code>version</code>, and the batch accepts <code>expected_plan_sha256</code>. Omitted versions use the native latest or legacy policy. The preview lists effective pages, marks, versions, IDs and hashes without exposing answers or individual grades. Pagination is simulated in request order and only appends at the tail, preserving existing slots. Duplicate bank entries, real attempts, insufficient permissions, invalid versions or stale state block the entire batch. Ordered locks serialize MCP mutations; Moodle's native UI does not acquire these locks. The single-use confirmation is bound to the plan, and all targets are revalidated in one database transaction; a failure rolls back database changes. Native teacher preview attempts are deleted as in the individual operation. No questions or quizzes are created and maximum grades are not modified. The report includes <code>added_count</code>, slot IDs and final layout hashes. Do not combine this batch with a single-course sequential workflow.</p>
 <nav class="doc-prevnext" aria-label="Previous and next guides"><a href="mcptool-feedback-lesson.html">← Feedback and Lesson tools</a><a href="oauth-webserver.html">OAuth web-server setup →</a></nav></article><aside class="detail-aside doc-aside"><h3>On this page</h3><nav class="doc-toc"><a href="#conteudo">Overview</a>
 <a href="#formative-creation">Hidden formative quizzes</a>
-<a href="#pedagogical-validation">Pedagogical validation</a></nav><h3>All guides</h3><nav class="doc-side-links"><a href="assignment-feedback-tools.html">Assignment feedback</a>
+<a href="#pedagogical-validation">Pedagogical validation</a><a href="#bulk-attachments">Bulk attachments</a></nav><h3>All guides</h3><nav class="doc-side-links"><a href="assignment-feedback-tools.html">Assignment feedback</a>
 <a href="course-groups-restrictions-completion.html">Groups, access restrictions and completion</a>
 <a href="course-module-maintenance.html">Assignment creation and safe module deletion</a>
 <a href="gradebook-completion-mcp.html">Gradebook and completion</a>

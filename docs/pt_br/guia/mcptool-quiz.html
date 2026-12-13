@@ -98,12 +98,24 @@
 <li><code>not_checked</code>: o fato não está disponível ou não pode ser interpretado na versão instalada.</li>
 </ul>
 <p>O relatório inclui a versão do perfil, resumo por estado, justificativa, recomendação, valor observado, valor esperado, origem da evidência e assinatura SHA-256 do snapshot. A assinatura identifica o estado lido, mas não autoriza nem executa qualquer escrita.</p>
+<h3 id="vinculacao-em-lote">Vinculação de questões em lote</h3>
+<p><code>bulk_quiz_add_questions</code> acrescenta de 1 a 100 questões existentes em um ou mais questionários, inclusive de cursos diferentes. Use uma única prévia oficial e repita os mesmos argumentos com o token de confirmação. O modo <code>dry_run</code> apenas calcula o plano. Consulte <code>quiz_get_question_slots</code> e os IDs reais do banco antes de solicitar a operação.</p>
+<pre><code>{
+  "quizzes": [{
+    "cmid": 1497,
+    "questions": [
+      {"questionid": 647, "expected_bankentryid": 647, "page": 2, "maxmark": 1},
+      {"questionid": 648, "expected_bankentryid": 648, "page": 3, "maxmark": 1}
+    ]
+  }]
+}</code></pre>
+<p>Opcionalmente, cada questionário aceita <code>expected_layout_sha256</code>, cada questão aceita <code>expected_question_sha256</code> e <code>version</code>, e o lote aceita <code>expected_plan_sha256</code>. A versão omitida mantém a política nativa (latest ou legacy). A prévia inclui páginas efetivas, pontuações, versões, IDs e hashes; não revela gabaritos nem notas individuais. A paginação é simulada na ordem enviada e só permite acrescentar ao final, sem mover os slots anteriores. Duplicações por entrada do banco, questionários com tentativas reais, permissões insuficientes, versões inválidas e mudanças de estado bloqueiam o lote inteiro. Os locks ordenados protegem contra concorrência via MCP, mas a interface nativa do Moodle não usa esses locks. A confirmação é de uso único e, na execução, todos os alvos são revalidados dentro de uma transação única; uma falha reverte as alterações de banco de dados. A API nativa remove tentativas de prévia do professor, como na operação individual. Não importa questões, não cria questionários e não modifica a nota máxima. O relatório retorna <code>added_count</code>, slots e hashes finais. Não combine este lote com o fluxo sequencial de curso único.</p>
 <nav class="doc-prevnext" aria-label="Guia anterior e seguinte"><a href="mcptool-feedback-lesson.html">← Questionários de feedback e lições</a><a href="oauth-webserver.html">OAuth e configuração do servidor web →</a></nav></article><aside class="detail-aside doc-aside"><h3>Nesta página</h3><nav class="doc-toc"><a href="#operacoes-read">Operações READ</a>
 <a href="#operacoes-write">Operações WRITE</a>
 <a href="#estrutura-e-reavaliacao">Estrutura e reavaliação</a>
 <a href="#restricoes-de-privacidade-e-estatisticas">Restrições de privacidade e estatísticas</a>
 <a href="#criacao-formativa">Questionários formativos ocultos</a>
-<a href="#validacao-pedagogica">Validação pedagógica</a></nav><h3>Todos os guias</h3><nav class="doc-side-links"><a href="assignment-feedback-tools.html">Feedback de tarefas</a>
+<a href="#validacao-pedagogica">Validação pedagógica</a><a href="#vinculacao-em-lote">Vinculação em lote</a></nav><h3>Todos os guias</h3><nav class="doc-side-links"><a href="assignment-feedback-tools.html">Feedback de tarefas</a>
 <a href="course-groups-restrictions-completion.html">Grupos, restrições e conclusão</a>
 <a href="course-module-maintenance.html">Criação de tarefas e exclusão segura</a>
 <a href="gradebook-completion-mcp.html">Notas e progresso</a>

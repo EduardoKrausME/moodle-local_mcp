@@ -35,6 +35,7 @@ use mcptool_quiz\read\get_question_usage;
 use mcptool_quiz\read\get_question_versions;
 use mcptool_quiz\read\quiz_validate;
 use mcptool_quiz\write\add_question;
+use mcptool_quiz\write\bulk_add_questions;
 use mcptool_quiz\write\create_activity;
 use mcptool_quiz\write\regrade_attempt;
 use mcptool_quiz\write\remove_question;
@@ -74,6 +75,7 @@ final class provider implements read_provider_interface, write_provider_interfac
         return [
             new create_activity(),
             new add_question(),
+            new bulk_add_questions(),
             new update_activity(),
             new remove_question(),
             new reorder_questions(),

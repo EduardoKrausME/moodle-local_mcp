@@ -129,12 +129,20 @@ final class quiz_service {
 
     /**
      * Re-read the persisted quiz slot layout for optimistic concurrency checks.
+     * An optional slot ID subset verifies the preserved prefix after an append.
+     *
+     * @param int $quizid Quiz instance.
+     * @param array|null $slotids Original slot IDs, or null for the complete layout.
+     * @return string
      */
-    public static function layout_hash(int $quizid): string {
+    public static function layout_hash(int $quizid, ?array $slotids = null): string {
         global $DB;
         $versioned = $DB->get_manager()->table_exists("question_references");
         $slots = $DB->get_records("quiz_slots", ["quizid" => $quizid], "slot ASC",
             $versioned ? "id,slot,page,maxmark" : "id,slot,page,maxmark,questionid");
+        if ($slotids !== null) {
+            $slots = array_intersect_key($slots, array_fill_keys($slotids, true));
+        }
         $parts = [];
         foreach ($slots as $slot) {
             $parts[] = [(int)$slot->id, (int)$slot->slot, (int)$slot->page,

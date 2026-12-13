@@ -1,5 +1,7 @@
 # Changelog
 
+- Add atomic `bulk_quiz_add_questions` for up to 100 existing question attachments across courses, with one state-bound confirmation, per-context authorization, append-only pagination, ordered locks and rollback. Reuse individual native question attachment validation and mutation.
+
 - Standardize activity creation descriptions as sanitized HTML with a private format and course-page display enabled by default; accept explicit opt-out and keep the legacy label content alias.
 
 - Audit MCP Apps host capability negotiation, reject unknown bridge versions, support text-only results, preserve cancellation during in-flight messaging, and redact metadata inside embedded JSON arrays. Extend JavaScript and logger regression tests.

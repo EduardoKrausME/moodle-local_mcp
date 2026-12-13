@@ -24,7 +24,7 @@
 
 defined('MOODLE_INTERNAL') || die;
 
-$plugin->version = 2026121000;
+$plugin->version = 2026121300;
 $plugin->release = '1.4.17';
 $plugin->component = 'local_mcp';
 $plugin->requires = 2020110900;

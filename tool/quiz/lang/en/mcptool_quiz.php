@@ -79,3 +79,5 @@ $string['validation_rule_questions_present_reason'] = 'A quiz without questions 
 $string['validation_rule_questions_present_recommendation'] = 'Add or select at least one question before delivering the quiz.';
 $string['validation_rule_time_limit_reason'] = 'A time limit may be relevant for some certification workflows.';
 $string['validation_rule_time_limit_recommendation'] = 'Confirm whether a time limit is required by the institution or assessment design.';
+
+$string['bulkappendonly'] = 'The batch may only append questions at the tail without moving existing slots.';

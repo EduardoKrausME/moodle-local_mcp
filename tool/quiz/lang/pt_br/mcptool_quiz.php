@@ -79,3 +79,5 @@ $string['validation_rule_questions_present_reason'] = 'Um questionário sem ques
 $string['validation_rule_questions_present_recommendation'] = 'Adicione ou selecione ao menos uma questão antes de disponibilizar o questionário.';
 $string['validation_rule_time_limit_reason'] = 'Um limite de tempo pode ser relevante em alguns fluxos de certificação.';
 $string['validation_rule_time_limit_recommendation'] = 'Confirme se a instituição ou o desenho da avaliação exige um limite de tempo.';
+
+$string['bulkappendonly'] = 'O lote somente pode acrescentar questões ao final, sem deslocar slots existentes.';

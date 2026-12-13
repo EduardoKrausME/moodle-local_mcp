@@ -25,11 +25,11 @@
 defined('MOODLE_INTERNAL') || die;
 
 $plugin->release = '1.0.2';
-$plugin->version = 2026120902;
+$plugin->version = 2026121300;
 $plugin->component = 'mcptool_quiz';
 $plugin->requires = 2020110900;
 $plugin->maturity = MATURITY_STABLE;
 
 $plugin->dependencies = [
-    "local_mcp" => 2026112001,
+    "local_mcp" => 2026121300,
 ];
