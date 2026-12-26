@@ -24,6 +24,8 @@
 
 namespace local_mcp\write\tool;
 
+use local_mcp\exception\api_exception;
+use local_mcp\security\input_guard;
 use context;
 use context_user;
 use core\message\message;
@@ -91,6 +93,30 @@ final class send_message extends base_tool {
     }
 
     /**
+     * Validate the same target before issuing a confirmation and before writing.
+     *
+     * @param array $arguments Tool arguments.
+     * @param authenticated_identity $identity Acting user.
+     * @return array
+     */
+    public function preview(array $arguments, authenticated_identity $identity): array {
+        $this->validate_target($arguments, $identity);
+        return parent::preview($arguments, $identity);
+    }
+
+    /**
+     * @return \stdClass Recipient allowed by Moodle messaging preferences.
+     */
+    private function validate_target(array $arguments, authenticated_identity $identity): \stdClass {
+        global $CFG;
+        $to = input_guard::active_user((int)$arguments['touserid']);
+        if (empty($CFG->messaging) || !\core_message\api::can_send_message((int)$to->id, $identity->userid)) {
+            throw new api_exception('permission_denied', 403);
+        }
+        return $to;
+    }
+
+    /**
      * Method execute.
      *
      * @param array $arguments Parameter arguments.
@@ -100,7 +126,7 @@ final class send_message extends base_tool {
     public function execute(array $arguments, authenticated_identity $identity): array {
         global $DB;
         $from = $DB->get_record('user', ['id' => $identity->userid, 'deleted' => 0], '*', MUST_EXIST);
-        $to = $DB->get_record('user', ['id' => (int)$arguments['touserid'], 'deleted' => 0], '*', MUST_EXIST);
+        $to = $this->validate_target($arguments, $identity);
         $message = new message();
         $message->component = 'moodle';
         $message->name = 'instantmessage';

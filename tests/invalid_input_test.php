@@ -182,4 +182,94 @@ final class invalid_input_test extends advanced_testcase {
             }
         }
     }
+
+    /** Suspended recipients must not receive messages or enrolments after a valid preview. */
+    public function test_revalidate_users_before_writes(): void {
+        global $CFG, $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $CFG->messaging = 1;
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $user = $generator->create_user();
+        $identity = new authenticated_identity((int)get_admin()->id, 'test', ['mcp:write']);
+        $cases = [
+            [new \local_mcp\write\tool\send_message(), ['touserid' => $user->id, 'message' => 'Test']],
+            [new \local_mcp\write\tool\enrol_user(), [
+                'courseid' => $course->id, 'userid' => $user->id,
+                'roleid' => $DB->get_field('role', 'id', ['shortname' => 'student'], MUST_EXIST),
+            ]],
+        ];
+        foreach ($cases as [$tool, $args]) {
+            $this->assertNotEmpty($tool->preview($args, $identity));
+        }
+        $DB->set_field('user', 'suspended', 1, ['id' => $user->id]);
+        foreach ($cases as [$tool, $args]) {
+            $this->assert_target_denied($tool, $args, $identity);
+        }
+        $this->assertFalse(is_enrolled(\context_course::instance($course->id), $user->id));
+    }
+
+    /** Group selection must belong to this forum, even for users with access to all groups. */
+    public function test_forum_rejects_foreign_group(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $other = $generator->create_course();
+        $forum = $generator->create_module('forum', ['course' => $course->id, 'groupmode' => SEPARATEGROUPS]);
+        $group = $generator->create_group(['courseid' => $other->id]);
+        $identity = new authenticated_identity((int)get_admin()->id, 'test', ['mcp:write']);
+        $tool = new \mcptool_forum\write\create_discussion();
+        $args = ['cmid' => $forum->cmid, 'subject' => 'Test', 'message' => 'Body', 'groupid' => (int)$group->id];
+        $this->assert_target_denied($tool, $args, $identity);
+    }
+
+    /** A deleted parent must not be previewed or receive a reply. */
+    public function test_reply_revalidates_parent_visibility(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $forum = $generator->create_module('forum', ['course' => $course->id, 'type' => 'general']);
+        $discussion = $generator->get_plugin_generator('mod_forum')->create_discussion([
+            'course' => $course->id, 'forum' => $forum->id, 'userid' => get_admin()->id,
+        ]);
+        $identity = new authenticated_identity((int)get_admin()->id, 'test', ['mcp:write']);
+        $tool = new \mcptool_forum\write\reply_to_post();
+        $postid = $DB->get_field('forum_discussions', 'firstpost', ['id' => $discussion->id], MUST_EXIST);
+        $args = ['postid' => (int)$postid, 'message' => 'Reply'];
+        $this->assertNotEmpty($tool->preview($args, $identity));
+        $DB->set_field('forum_posts', 'deleted', 1, ['id' => $args['postid']]);
+        $this->assert_target_denied($tool, $args, $identity);
+    }
+
+    /** A real user ID is not a valid grading target during blind marking. */
+    public function test_grading_respects_blind_marking(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $user = $generator->create_user();
+        $generator->enrol_user($user->id, $course->id, 'student');
+        $assign = $generator->create_module('assign', ['course' => $course->id, 'blindmarking' => 1]);
+        $identity = new authenticated_identity((int)get_admin()->id, 'test', ['mcp:write']);
+        $args = ['cmid' => $assign->cmid, 'userid' => $user->id, 'grade' => 5];
+        $this->assert_target_denied(new \local_mcp\write\tool\grade_submission(), $args, $identity);
+    }
+
+    /** Both paths must refuse the target with the same public error. */
+    private function assert_target_denied(object $tool, array $args, authenticated_identity $identity): void {
+        foreach (['preview', 'execute'] as $method) {
+            try {
+                $tool->{$method}($args, $identity);
+                $this->fail($tool->get_name() . ' allowed ' . $method);
+            } catch (api_exception $e) {
+                $this->assertSame('permission_denied', $e->machinecode);
+                $this->assertSame(403, $e->httpstatus);
+                $this->assertSame([], $e->details);
+            }
+        }
+    }
 }

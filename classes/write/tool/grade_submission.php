@@ -26,11 +26,9 @@ namespace local_mcp\write\tool;
 
 use assign;
 use context;
-use context_module;
 use local_mcp\security\authenticated_identity;
 use local_mcp\security\input_guard;
 use local_mcp\exception\api_exception;
-use context_course;
 
 /**
  * Class grade_submission.
@@ -97,21 +95,44 @@ final class grade_submission extends base_tool {
      * Validate the actual assignment module, grading target and grade before approval.
      *
      * @param array $arguments Tool arguments.
+     * @param authenticated_identity $identity Acting user.
      * @return array Validated course module, assignment and user.
      */
-    private function validate_target(array $arguments): array {
-        global $CFG;
+    private function validate_target(array $arguments, authenticated_identity $identity): array {
+        global $CFG, $USER, $DB;
         require_once($CFG->dirroot . "/mod/assign/locallib.php");
-        $this->resolve_context($arguments);
+        $context = $this->resolve_context($arguments);
+        if ((int)$USER->id !== $identity->userid || !has_capability('mod/assign:grade', $context, $identity->userid)) {
+            throw new api_exception('permission_denied', 403);
+        }
         [$course, $cm] = get_course_and_cm_from_cmid((int)$arguments["cmid"], "assign");
-        $user = input_guard::record("user", (int)$arguments["userid"], "user_not_found");
-        if ($user->deleted) {
-            throw new api_exception("user_not_found", 404);
+        $assignment = new assign($context, $cm, $course);
+        $userid = (int)$arguments['userid'];
+        // This tool uses real user IDs, which cannot be shown during blind marking.
+        if (!$cm->uservisible || $assignment->is_blind_marking() ||
+                !$DB->record_exists('user', ['id' => $userid, 'deleted' => 0]) || !$assignment->can_view_submission($userid)) {
+            throw new api_exception('permission_denied', 403);
         }
-        if (!is_enrolled(context_course::instance((int)$course->id), (int)$user->id)) {
-            throw new api_exception("user_not_enrolled", 400);
+        if (groups_get_activity_groupmode($cm) == SEPARATEGROUPS &&
+                !has_capability('moodle/site:accessallgroups', $context)) {
+            $allowed = groups_get_activity_allowed_groups($cm, $identity->userid);
+            $groups = groups_get_all_groups($course->id, $userid, $cm->groupingid);
+            if (!array_intersect_key($allowed, $groups)) {
+                throw new api_exception('permission_denied', 403);
+            }
         }
-        $assignment = new assign(context_module::instance($cm->id), $cm, $course);
+        $instance = $assignment->get_instance();
+        if ($instance->markingworkflow && $instance->markingallocation &&
+                !has_capability('mod/assign:manageallocations', $context)) {
+            $flags = $assignment->get_user_flags($userid, false);
+            if ((int)($flags->allocatedmarker ?? 0) !== $identity->userid) {
+                throw new api_exception('permission_denied', 403);
+            }
+        }
+        $user = $assignment->get_participant($userid);
+        if (!$user || $assignment->grading_disabled($userid)) {
+            throw new api_exception('permission_denied', 403);
+        }
         $maxgrade = (float)$assignment->get_instance()->grade;
         $grade = (float)$arguments["grade"];
         if (!is_finite($grade) || $grade < -1 || ($maxgrade > 0 && $grade > $maxgrade)) {
@@ -128,7 +149,7 @@ final class grade_submission extends base_tool {
      * @return array
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
-        [$cm, $assignment, $user] = $this->validate_target($arguments);
+        [$cm, $assignment, $user] = $this->validate_target($arguments, $identity);
         return ["operation" => $this->get_name(), "cmid" => (int)$cm->id,
             "assignmentid" => (int)$assignment->get_instance()->id, "userid" => (int)$user->id,
             "grade" => (float)$arguments["grade"]];
@@ -142,7 +163,7 @@ final class grade_submission extends base_tool {
      * @return array
      */
     public function execute(array $arguments, authenticated_identity $identity): array {
-        [$cm, $assignment, $user] = $this->validate_target($arguments);
+        [$cm, $assignment, $user] = $this->validate_target($arguments, $identity);
         $grade = (object)[
             "grade" => (float)$arguments["grade"],
             "attemptnumber" => -1,

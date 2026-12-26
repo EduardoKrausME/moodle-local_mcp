@@ -756,7 +756,13 @@ final class mcp_server {
             $metadatapreview = null;
             $quizpreview = null;
             $quizhashfield = null;
-            if ($name === "move_activity") {
+            $forumpreview = null;
+            if ($tool instanceof \mcptool_forum\write\create_discussion) {
+                // Resolve the default once per request and bind it to the approved arguments.
+                $forumpreview = $tool->preview($arguments, $identity);
+                $arguments['groupid'] = $forumpreview['arguments']['groupid'];
+                $confirmationarguments['groupid'] = $arguments['groupid'];
+            } else if ($name === "move_activity") {
                 $positionpreview = $tool->preview($arguments, $identity);
                 $confirmationarguments["_position_sha256"] = $positionpreview["position_sha256"];
             } else if ($name === "rename_course_module") {
@@ -778,7 +784,7 @@ final class mcp_server {
                 }
             }
             if ($confirmation === '') {
-                $preview = $positionpreview ?? $replacementpreview ?? $metadatapreview ?? $quizpreview
+                $preview = $forumpreview ?? $positionpreview ?? $replacementpreview ?? $metadatapreview ?? $quizpreview
                     ?? $tool->preview($arguments, $identity);
                 $confirmationmetadata = null;
                 $token = confirmation_service::issue(

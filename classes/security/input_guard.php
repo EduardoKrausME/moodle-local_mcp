@@ -79,4 +79,19 @@ final class input_guard {
         }
         return context_module::instance($cm->id, MUST_EXIST);
     }
+
+    /**
+     * Resolve an active account without revealing why a target is unavailable.
+     *
+     * @param int $userid Target user.
+     * @return stdClass
+     */
+    public static function active_user(int $userid): stdClass {
+        global $DB;
+        $user = $DB->get_record('user', ['id' => $userid, 'deleted' => 0, 'confirmed' => 1, 'suspended' => 0]);
+        if (!$user || isguestuser($user) || $user->auth === 'nologin') {
+            throw new api_exception('permission_denied', 403);
+        }
+        return $user;
+    }
 }

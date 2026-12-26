@@ -94,6 +94,46 @@ final class create_discussion extends base_tool {
     }
 
     /**
+     * Validate the same target before issuing a confirmation and before writing.
+     *
+     * @param array $arguments Tool arguments.
+     * @param authenticated_identity $identity Acting user.
+     * @return array
+     */
+    public function preview(array $arguments, authenticated_identity $identity): array {
+        [, $groupid] = $this->validate_target($arguments, $identity);
+        $arguments['groupid'] = $groupid;
+        return parent::preview($arguments, $identity);
+    }
+
+    /**
+     * @return array Authorized forum target.
+     */
+    private function validate_target(array $arguments, authenticated_identity $identity): array {
+        global $DB, $CFG, $USER;
+        if ((int)$USER->id !== $identity->userid) {
+            throw new api_exception('permission_denied', 403);
+        }
+        require_once($CFG->dirroot . '/mod/forum/lib.php');
+        [, $cm] = get_course_and_cm_from_cmid((int)$arguments['cmid'], 'forum');
+        if (!$cm->uservisible) {
+            throw new api_exception('permission_denied', 403);
+        }
+        $forum = $DB->get_record('forum', ['id' => $cm->instance], '*', MUST_EXIST);
+        $context = context_module::instance($cm->id);
+        $groupid = array_key_exists('groupid', $arguments) ? (int)$arguments['groupid']
+            : (int)groups_get_activity_group($cm, false);
+        if ($groupid > 0 && (!groups_get_activity_groupmode($cm) ||
+                !isset(groups_get_activity_allowed_groups($cm, $identity->userid)[$groupid]))) {
+            throw new api_exception('permission_denied', 403);
+        }
+        if (!forum_user_can_post_discussion($forum, $groupid, -1, $cm, $context)) {
+            throw new api_exception('permission_denied', 403);
+        }
+        return [$forum, $groupid];
+    }
+
+    /**
      * execute
      *
      * @param array $arguments
@@ -106,16 +146,7 @@ final class create_discussion extends base_tool {
      */
     public function execute(array                  $arguments,
                             authenticated_identity $identity): array {
-        global $DB, $CFG;
-        require_once($CFG->dirroot . '/mod/forum/lib.php');
-        $cm = get_coursemodule_from_id('forum', (int)$arguments['cmid'], 0, false, MUST_EXIST);
-        $forum = $DB->get_record('forum', ['id' => $cm->instance], '*', MUST_EXIST);
-        $context = context_module::instance($cm->id);
-        $groupid = array_key_exists('groupid', $arguments) ? (int)$arguments['groupid']
-            : (int)groups_get_activity_group($cm, true);
-        if (!forum_user_can_post_discussion($forum, $groupid, -1, $cm, $context)) {
-            throw new api_exception('permission_denied', 403);
-        }
+        [$forum, $groupid] = $this->validate_target($arguments, $identity);
         $discussion = (object)[
             'forum' => $forum->id, 'course' => $forum->course,
             'name' => clean_param($arguments['subject'], PARAM_TEXT),

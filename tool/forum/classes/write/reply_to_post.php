@@ -98,6 +98,47 @@ final class reply_to_post extends base_tool {
     }
 
     /**
+     * Validate the same target before issuing a confirmation and before writing.
+     *
+     * @param array $arguments Tool arguments.
+     * @param authenticated_identity $identity Acting user.
+     * @return array
+     */
+    public function preview(array $arguments, authenticated_identity $identity): array {
+        $this->validate_target($arguments, $identity);
+        return parent::preview($arguments, $identity);
+    }
+
+    /**
+     * @return array Authorized forum target.
+     */
+    private function validate_target(array $arguments, authenticated_identity $identity): array {
+        global $CFG, $USER;
+        if ((int)$USER->id !== $identity->userid) {
+            throw new api_exception('permission_denied', 403);
+        }
+        require_once($CFG->dirroot . '/mod/forum/lib.php');
+        $parent = input_guard::record("forum_posts", (int)$arguments["postid"], "post_not_found");
+        $discussion = input_guard::record("forum_discussions", (int)$parent->discussion, "discussion_not_found");
+        $forum = input_guard::record("forum", (int)$discussion->forum, "forum_not_found");
+        if ((int)$discussion->course !== (int)$forum->course) {
+            throw new api_exception('permission_denied', 403);
+        }
+        $context = input_guard::instance("forum", (int)$forum->id, (int)$discussion->course);
+        [, $cm] = get_course_and_cm_from_cmid((int)$context->instanceid, 'forum');
+        if (!$cm->uservisible) {
+            throw new api_exception('permission_denied', 403);
+        }
+        $context = context_module::instance($cm->id);
+        $course = get_course($forum->course);
+        if (!forum_user_can_see_post($forum, $discussion, $parent, $USER, $cm)
+            || !forum_user_can_post($forum, $discussion, $USER, $cm, $course, $context)) {
+            throw new api_exception('permission_denied', 403);
+        }
+        return [$parent, $discussion];
+    }
+
+    /**
      * execute
      *
      * @param array $arguments
@@ -109,19 +150,7 @@ final class reply_to_post extends base_tool {
      */
     public function execute(array                  $arguments,
                             authenticated_identity $identity): array {
-        global $DB, $CFG, $USER;
-        require_once($CFG->dirroot . '/mod/forum/lib.php');
-        $parent = input_guard::record("forum_posts", (int)$arguments["postid"], "post_not_found");
-        $discussion = input_guard::record("forum_discussions", (int)$parent->discussion, "discussion_not_found");
-        $forum = input_guard::record("forum", (int)$discussion->forum, "forum_not_found");
-        $context = input_guard::instance("forum", (int)$forum->id, (int)$forum->course);
-        $cm = get_coursemodule_from_id("forum", (int)$context->instanceid, 0, false, MUST_EXIST);
-        $context = context_module::instance($cm->id);
-        $course = get_course($forum->course);
-        if (!forum_user_can_see_post($forum, $discussion, $parent, $USER, $cm)
-            || !forum_user_can_post($forum, $discussion, $USER, $cm, $course, $context)) {
-            throw new api_exception('permission_denied', 403);
-        }
+        [$parent, $discussion] = $this->validate_target($arguments, $identity);
         $post = (object)[
             'discussion' => $discussion->id, 'parent' => $parent->id,
             'subject' => clean_param($arguments['subject'] ?? ('Re: ' . $parent->subject), PARAM_TEXT),
