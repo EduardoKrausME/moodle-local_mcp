@@ -577,6 +577,53 @@ final class mcp_server {
     }
 
     /**
+     * Keep missing and forbidden targets indistinguishable before granting access.
+     *
+     * @param object $tool Registered read or write tool.
+     * @param array $arguments Validated tool arguments.
+     * @param int $userid Acting user.
+     * @param string $name Requested registry name.
+     * @return \context Authorized context.
+     */
+    private function authorized_context(object $tool, array $arguments, int $userid, string $name): \context {
+        $iswrite = $tool instanceof tool_interface;
+        try {
+            $context = $tool->resolve_context($arguments);
+        } catch (\dml_missing_record_exception | api_exception $e) {
+            if ($e instanceof api_exception && !in_array($e->httpstatus, [403, 404], true)) {
+                throw $e;
+            }
+            diagnostics::event('context_resolution_denied', [
+                'tool' => $name, 'userid' => $userid,
+                'error_code' => $e instanceof api_exception ? $e->machinecode : 'missing_record',
+            ], 'WARNING');
+            throw new api_exception('permission_denied', 403);
+        }
+
+        capability_guard::check($tool->get_required_capability(), $context, $userid);
+        // Recheck at execution, including previews and confirmation retries.
+        try {
+            foreach (extension_manager::access_policies() as $policy) {
+                $policy->authorize_tool($userid, $name, $iswrite, $context, $arguments);
+                if ($tool instanceof \local_mcp\write\tool\render_workflow) {
+                    $policy->authorize_tool($userid, 'workflow_sequence', true, $context, [
+                        'action' => 'status', 'courseid' => $arguments['courseid'], 'workflow_id' => $arguments['workflow_id'],
+                    ]);
+                }
+            }
+        } catch (api_exception $e) {
+            if (!in_array($e->httpstatus, [403, 404], true)) {
+                throw $e;
+            }
+            diagnostics::event('context_policy_denied', [
+                'tool' => $name, 'userid' => $userid, 'error_code' => $e->machinecode,
+            ], 'WARNING');
+            throw new api_exception('permission_denied', 403);
+        }
+        return $context;
+    }
+
+    /**
      * Method call_tool.
      *
      * @param string $name Parameter name.
@@ -656,16 +703,7 @@ final class mcp_server {
                 throw new api_exception("invalid_workflow", 400);
             }
         }
-        $context = $tool->resolve_context($arguments);
-        capability_guard::check($tool->get_required_capability(), $context, $identity->userid);
-        // Recheck at execution, including previews and confirmation retries.
-        foreach (extension_manager::access_policies() as $policy) {
-            $policy->authorize_tool($identity->userid, $name, $iswrite, $context, $arguments);
-            if ($tool instanceof \local_mcp\write\tool\render_workflow) {
-                $policy->authorize_tool($identity->userid, "workflow_sequence", true, $context,
-                    ["action" => "status", "courseid" => $arguments["courseid"], "workflow_id" => $arguments["workflow_id"]]);
-            }
-        }
+        $context = $this->authorized_context($tool, $arguments, $identity->userid, $name);
         if ($workflowid !== "") {
             $generation = sequence::assert_current($workflowid, $identity, $workflowstep, $name, $context);
             if ($generation > 0) {

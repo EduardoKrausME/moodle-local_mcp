@@ -31,6 +31,7 @@ use local_mcp\security\authenticated_identity;
 /**
  * Verify that invalid client arguments never become unexpected internal exceptions.
  *
+ * @covers \local_mcp\protocol\mcp_server
  * @covers \local_mcp\security\input_guard
  * @covers \local_mcp\question\bank_service
  * @covers \local_mcp\read\tool\get_question
@@ -123,6 +124,62 @@ final class invalid_input_test extends advanced_testcase {
         } catch (api_exception $e) {
             $this->assertSame("question_not_found", $e->machinecode);
             $this->assertSame(404, $e->httpstatus);
+        }
+    }
+
+    /**
+     * Check the public error fields for both native and guarded context lookups.
+     */
+    public function test_context_denials_do_not_identify_resources(): void {
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $page = $generator->create_module('page', ['course' => $course->id]);
+        $user = $generator->create_user();
+        $role = $generator->create_role();
+        $coursecontext = \context_course::instance($course->id);
+        assign_capability('mod/page:view', CAP_PROHIBIT, $role, $coursecontext->id);
+        role_assign($role, $user->id, $coursecontext->id);
+        $this->setUser($user);
+        $server = new \local_mcp\protocol\mcp_server('server');
+        $resolve = new \ReflectionMethod($server, 'authorized_context');
+        $expected = new api_exception('permission_denied', 403);
+        $read = new \mcptool_page\read\get_content();
+        $write = new \local_mcp\write\tool\set_activity_groupmode();
+        $guarded = new \local_mcp\read\tool\get_assignment();
+        foreach ([$read, $write, $guarded] as $tool) {
+            foreach ([(int)$page->cmid, 999999999] as $cmid) {
+                try {
+                    $resolve->invoke($server, $tool, ['cmid' => $cmid], (int)$user->id, $tool->get_name());
+                    $this->fail('Unexpected access to ' . $tool->get_name());
+                } catch (api_exception $e) {
+                    $this->assertSame($expected->machinecode, $e->machinecode);
+                    $this->assertSame(403, $e->httpstatus);
+                    $this->assertSame([], $e->details);
+                    $this->assertSame($expected->get_public_message(), $e->get_public_message());
+                }
+            }
+        }
+        $this->setAdminUser();
+        $context = $resolve->invoke($server, $read, ['cmid' => $page->cmid], (int)get_admin()->id, $read->get_name());
+        $this->assertSame((int)$page->cmid, (int)$context->instanceid);
+    }
+
+    /**
+     * Only missing targets and access denials should be masked.
+     */
+    public function test_context_preserves_validation_and_database_failures(): void {
+        $server = new \local_mcp\protocol\mcp_server('read');
+        $resolve = new \ReflectionMethod($server, 'authorized_context');
+        foreach ([new api_exception('invalid_params', 400), new \dml_read_exception('test', 'SELECT 1', [])] as $failure) {
+            $tool = $this->createMock(\local_mcp\read\tool_interface::class);
+            $tool->method('resolve_context')->willThrowException($failure);
+            try {
+                $resolve->invoke($server, $tool, [], 1, 'test');
+                $this->fail('Expected resolution to fail.');
+            } catch (\Throwable $e) {
+                $this->assertSame($failure, $e);
+            }
         }
     }
 }
