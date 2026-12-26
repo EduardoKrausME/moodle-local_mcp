@@ -144,6 +144,9 @@ final class invalid_input_test extends advanced_testcase {
         $this->setUser($user);
         $server = new \local_mcp\protocol\mcp_server('server');
         $resolve = new \ReflectionMethod($server, 'authorized_context');
+        if (PHP_VERSION_ID < 80100) {
+            $resolve->setAccessible(true);
+        }
         $expected = new api_exception('permission_denied', 403);
         $read = new \mcptool_page\read\get_content();
         $write = new \local_mcp\write\tool\set_activity_groupmode();
@@ -172,6 +175,9 @@ final class invalid_input_test extends advanced_testcase {
     public function test_context_preserves_validation_and_database_failures(): void {
         $server = new \local_mcp\protocol\mcp_server('read');
         $resolve = new \ReflectionMethod($server, 'authorized_context');
+        if (PHP_VERSION_ID < 80100) {
+            $resolve->setAccessible(true);
+        }
         foreach ([new api_exception('invalid_params', 400), new \dml_read_exception('test', 'SELECT 1', [])] as $failure) {
             $tool = $this->createMock(\local_mcp\read\tool_interface::class);
             $tool->method('resolve_context')->willThrowException($failure);

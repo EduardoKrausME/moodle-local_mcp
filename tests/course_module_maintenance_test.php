@@ -83,8 +83,12 @@ final class course_module_maintenance_test extends advanced_testcase {
      * @covers \local_mcp\write\tool\delete_course_module
      */
     public function test_deletion_removes_only_the_verified_module(): void {
-        global $DB, $USER;
+        global $CFG, $DB, $USER;
         $this->resetAfterTest();
+        if ((int)$CFG->branch <= 400) {
+            // Isolate deletion from the legacy backup XML writer on recent PCRE builds.
+            set_config('coursebinenable', 0, 'tool_recyclebin');
+        }
         $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course();
         $selected = $this->getDataGenerator()->create_module("page",
