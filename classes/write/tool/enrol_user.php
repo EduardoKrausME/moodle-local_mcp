@@ -26,6 +26,7 @@ namespace local_mcp\write\tool;
 
 use local_mcp\security\input_guard;
 use context;
+use local_mcp\write\preview_labels;
 use context_course;
 use local_mcp\exception\api_exception;
 use local_mcp\security\authenticated_identity;
@@ -109,9 +110,14 @@ final class enrol_user extends base_tool {
      * @return array Return value.
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
-        [$ctx] = $this->validate_target($arguments, $identity);
-        return ['roleid' => (int)$arguments["roleid"], 'courseid' => (int)$arguments['courseid'], 'userid' => (int)$arguments['userid'],
-            'already_enrolled' => is_enrolled($ctx, (int)$arguments['userid'])];
+        [$ctx, , , $user, $rolename] = $this->validate_target($arguments, $identity);
+        return preview_labels::course(get_course($ctx->instanceid)) + [
+            'roleid' => (int)$arguments['roleid'],
+            'rolename' => preview_labels::plain($rolename),
+            'userid' => (int)$user->id,
+            'userfullname' => preview_labels::user($user, $ctx, $identity->userid),
+            'already_enrolled' => is_enrolled($ctx, (int)$user->id),
+        ];
     }
 
     /**
@@ -132,7 +138,7 @@ final class enrol_user extends base_tool {
      *
      * @param array $arguments Validated tool arguments.
      * @param authenticated_identity $identity OAuth user performing the action.
-     * @return array Course context, manual enrolment plugin and enabled instance.
+     * @return array Course context, manual enrolment plugin, instance, user and role alias.
      */
     private function validate_target(array $arguments, authenticated_identity $identity): array {
         $context = $this->resolve_context($arguments);
@@ -143,7 +149,7 @@ final class enrol_user extends base_tool {
         if (!array_key_exists((int)$arguments["roleid"], $roles)) {
             throw new api_exception("permission_denied", 403);
         }
-        input_guard::active_user((int)$arguments['userid']);
+        $user = input_guard::active_user((int)$arguments['userid']);
         $instances = enrol_get_instances((int)$arguments['courseid'], true);
         $instance = null;
         foreach ($instances as $candidate) {
@@ -159,6 +165,6 @@ final class enrol_user extends base_tool {
         if (!$plugin || !$plugin->allow_enrol($instance)) {
             throw new api_exception('manual_enrolment_unavailable', 409);
         }
-        return [$context, $plugin, $instance];
+        return [$context, $plugin, $instance, $user, $roles[(int)$arguments['roleid']]];
     }
 }

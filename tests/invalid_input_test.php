@@ -31,6 +31,7 @@ use local_mcp\security\authenticated_identity;
 /**
  * Verify that invalid client arguments never become unexpected internal exceptions.
  *
+ * @covers \local_mcp\write\preview_labels
  * @covers \local_mcp\protocol\mcp_server
  * @covers \local_mcp\security\input_guard
  * @covers \local_mcp\question\bank_service
@@ -200,8 +201,26 @@ final class invalid_input_test extends advanced_testcase {
                 'roleid' => $DB->get_field('role', 'id', ['shortname' => 'student'], MUST_EXIST),
             ]],
         ];
-        foreach ($cases as [$tool, $args]) {
-            $this->assertNotEmpty($tool->preview($args, $identity));
+        $ctx = \context_course::instance($course->id);
+        $DB->insert_record('role_names', [
+            'contextid' => $ctx->id, 'roleid' => $cases[1][1]['roleid'], 'name' => 'Course apprentice',
+        ]);
+        $message = $cases[0][0]->preview($cases[0][1], $identity);
+        $this->assertSame($cases[0][1], $message['arguments']);
+        $this->assertSame(fullname($user, true), $message['touserfullname']);
+        $other = $generator->create_user(['firstname' => $user->firstname, 'lastname' => $user->lastname]);
+        $second = $cases[0][0]->preview(['touserid' => $other->id, 'message' => 'Test'], $identity);
+        $this->assertSame($message['touserfullname'], $second['touserfullname']);
+        $this->assertNotSame($message['arguments']['touserid'], $second['arguments']['touserid']);
+        $enrol = $cases[1][0]->preview($cases[1][1], $identity);
+        $this->assertSame('Course apprentice', $enrol['rolename']);
+        $this->assertSame($course->fullname, $enrol['coursename']);
+        $this->assertSame(fullname($user, true), $enrol['userfullname']);
+        $this->assertSame((int)$user->id, $enrol['userid']);
+        $this->assertFalse($enrol['already_enrolled']);
+        foreach ([$message, $enrol] as $preview) {
+            $this->assertStringNotContainsString($user->email, json_encode($preview));
+            $this->assertArrayNotHasKey('username', $preview);
         }
         $DB->set_field('user', 'suspended', 1, ['id' => $user->id]);
         foreach ($cases as [$tool, $args]) {
@@ -223,6 +242,13 @@ final class invalid_input_test extends advanced_testcase {
         $tool = new \mcptool_forum\write\create_discussion();
         $args = ['cmid' => $forum->cmid, 'subject' => 'Test', 'message' => 'Body', 'groupid' => (int)$group->id];
         $this->assert_target_denied($tool, $args, $identity);
+        $local = $generator->create_group(['courseid' => $course->id, 'name' => 'Team A']);
+        $args['groupid'] = (int)$local->id;
+        $preview = $tool->preview($args, $identity);
+        $this->assertSame($args, $preview['arguments']);
+        $this->assertSame('Team A', $preview['groupname']);
+        $this->assertSame($forum->name, $preview['forumname']);
+        $this->assertSame($course->fullname, $preview['coursename']);
     }
 
     /** A deleted parent must not be previewed or receive a reply. */
@@ -240,7 +266,12 @@ final class invalid_input_test extends advanced_testcase {
         $tool = new \mcptool_forum\write\reply_to_post();
         $postid = $DB->get_field('forum_discussions', 'firstpost', ['id' => $discussion->id], MUST_EXIST);
         $args = ['postid' => (int)$postid, 'message' => 'Reply'];
-        $this->assertNotEmpty($tool->preview($args, $identity));
+        $preview = $tool->preview($args, $identity);
+        $this->assertSame($args, $preview['arguments']);
+        $this->assertSame($forum->name, $preview['forumname']);
+        $this->assertSame($discussion->name, $preview['discussionname']);
+        $this->assertSame($DB->get_field('forum_posts', 'subject', ['id' => $postid]), $preview['postsubject']);
+        $this->assertArrayNotHasKey('body', $preview);
         $DB->set_field('forum_posts', 'deleted', 1, ['id' => $args['postid']]);
         $this->assert_target_denied($tool, $args, $identity);
     }
@@ -257,6 +288,48 @@ final class invalid_input_test extends advanced_testcase {
         $identity = new authenticated_identity((int)get_admin()->id, 'test', ['mcp:write']);
         $args = ['cmid' => $assign->cmid, 'userid' => $user->id, 'grade' => 5];
         $this->assert_target_denied(new \local_mcp\write\tool\grade_submission(), $args, $identity);
+    }
+
+    /** Protected profiles must stay anonymous even when a caller already has the user ID. */
+    public function test_preview_labels_respect_profile_visibility(): void {
+        global $CFG, $USER;
+        $this->resetAfterTest();
+        $CFG->forceloginforprofiles = 1;
+        $user = $this->getDataGenerator()->create_user();
+        $context = \context_user::instance($user->id);
+        $this->setGuestUser();
+        $this->assertNull(\local_mcp\write\preview_labels::user($user, $context, (int)$USER->id));
+        $this->setAdminUser();
+        $this->assertNull(\local_mcp\write\preview_labels::user($user, $context, (int)$user->id));
+    }
+
+    /** A grading preview identifies the activity and student without saving a grade. */
+    public function test_grading_and_groupmode_labels(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course(['fullname' => 'Design & testing', 'groupmodeforce' => 0]);
+        $user = $generator->create_user();
+        $generator->enrol_user($user->id, $course->id, 'student');
+        $assign = $generator->create_module('assign', [
+            'course' => $course->id, 'name' => 'Project', 'groupmode' => NOGROUPS, 'grade' => 100,
+        ]);
+        $identity = new authenticated_identity((int)get_admin()->id, 'test', ['mcp:write']);
+        $args = ['cmid' => $assign->cmid, 'userid' => $user->id, 'grade' => 5];
+        $grade = (new \local_mcp\write\tool\grade_submission())->preview($args, $identity);
+        $this->assertSame('Project', $grade['activityname']);
+        $this->assertSame($course->fullname, $grade['coursename']);
+        $this->assertSame(fullname($user, true), $grade['userfullname']);
+        $this->assertSame(5.0, $grade['grade']);
+        $this->assertFalse($DB->record_exists('assign_grades', ['assignment' => $assign->id, 'userid' => $user->id]));
+        $mode = (new \local_mcp\write\tool\set_activity_groupmode())->preview([
+            'cmid' => $assign->cmid, 'expected_groupmode' => NOGROUPS, 'groupmode' => VISIBLEGROUPS,
+        ], $identity);
+        $this->assertSame('Project', $mode['activityname']);
+        $this->assertSame(get_string('groupsnone'), $mode['old_groupmode_name']);
+        $this->assertSame(get_string('groupsvisible'), $mode['new_groupmode_name']);
+        $this->assertSame(VISIBLEGROUPS, $mode['new_groupmode']);
     }
 
     /** Both paths must refuse the target with the same public error. */

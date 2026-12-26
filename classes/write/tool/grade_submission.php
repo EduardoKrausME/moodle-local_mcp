@@ -26,6 +26,7 @@ namespace local_mcp\write\tool;
 
 use assign;
 use context;
+use local_mcp\write\preview_labels;
 use local_mcp\security\authenticated_identity;
 use local_mcp\security\input_guard;
 use local_mcp\exception\api_exception;
@@ -96,7 +97,7 @@ final class grade_submission extends base_tool {
      *
      * @param array $arguments Tool arguments.
      * @param authenticated_identity $identity Acting user.
-     * @return array Validated course module, assignment and user.
+     * @return array Validated course module, assignment, user and course.
      */
     private function validate_target(array $arguments, authenticated_identity $identity): array {
         global $CFG, $USER, $DB;
@@ -138,7 +139,7 @@ final class grade_submission extends base_tool {
         if (!is_finite($grade) || $grade < -1 || ($maxgrade > 0 && $grade > $maxgrade)) {
             throw new api_exception("invalid_grade", 400);
         }
-        return [$cm, $assignment, $user];
+        return [$cm, $assignment, $user, $course];
     }
 
     /**
@@ -149,10 +150,17 @@ final class grade_submission extends base_tool {
      * @return array
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
-        [$cm, $assignment, $user] = $this->validate_target($arguments, $identity);
-        return ["operation" => $this->get_name(), "cmid" => (int)$cm->id,
-            "assignmentid" => (int)$assignment->get_instance()->id, "userid" => (int)$user->id,
-            "grade" => (float)$arguments["grade"]];
+        [$cm, $assignment, $user, $course] = $this->validate_target($arguments, $identity);
+        $context = $assignment->get_context();
+        return preview_labels::course($course) + [
+            'operation' => $this->get_name(),
+            'cmid' => (int)$cm->id,
+            'assignmentid' => (int)$assignment->get_instance()->id,
+            'activityname' => preview_labels::label($cm->name, $context),
+            'userid' => (int)$user->id,
+            'userfullname' => preview_labels::user($user, $context, $identity->userid),
+            'grade' => (float)$arguments['grade'],
+        ];
     }
 
     /**

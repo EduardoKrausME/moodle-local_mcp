@@ -26,6 +26,7 @@ namespace mcptool_forum\write;
 
 use coding_exception;
 use context;
+use local_mcp\write\preview_labels;
 use context_module;
 use core\exception\moodle_exception;
 use dml_exception;
@@ -101,9 +102,13 @@ final class create_discussion extends base_tool {
      * @return array
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
-        [, $groupid] = $this->validate_target($arguments, $identity);
+        [$forum, $groupid, $course, $context, $group] = $this->validate_target($arguments, $identity);
         $arguments['groupid'] = $groupid;
-        return parent::preview($arguments, $identity);
+        return parent::preview($arguments, $identity) + preview_labels::course($course) + [
+            'forumid' => (int)$forum->id,
+            'forumname' => preview_labels::label($forum->name, $context),
+            'groupname' => $group ? preview_labels::label($group->name, $context) : get_string('allparticipants'),
+        ];
     }
 
     /**
@@ -115,7 +120,7 @@ final class create_discussion extends base_tool {
             throw new api_exception('permission_denied', 403);
         }
         require_once($CFG->dirroot . '/mod/forum/lib.php');
-        [, $cm] = get_course_and_cm_from_cmid((int)$arguments['cmid'], 'forum');
+        [$course, $cm] = get_course_and_cm_from_cmid((int)$arguments['cmid'], 'forum');
         if (!$cm->uservisible) {
             throw new api_exception('permission_denied', 403);
         }
@@ -123,14 +128,17 @@ final class create_discussion extends base_tool {
         $context = context_module::instance($cm->id);
         $groupid = array_key_exists('groupid', $arguments) ? (int)$arguments['groupid']
             : (int)groups_get_activity_group($cm, false);
-        if ($groupid > 0 && (!groups_get_activity_groupmode($cm) ||
-                !isset(groups_get_activity_allowed_groups($cm, $identity->userid)[$groupid]))) {
-            throw new api_exception('permission_denied', 403);
+        $group = null;
+        if ($groupid > 0) {
+            $group = groups_get_activity_allowed_groups($cm, $identity->userid)[$groupid] ?? null;
+            if (!groups_get_activity_groupmode($cm) || !$group) {
+                throw new api_exception('permission_denied', 403);
+            }
         }
         if (!forum_user_can_post_discussion($forum, $groupid, -1, $cm, $context)) {
             throw new api_exception('permission_denied', 403);
         }
-        return [$forum, $groupid];
+        return [$forum, $groupid, $course, $context, $group];
     }
 
     /**

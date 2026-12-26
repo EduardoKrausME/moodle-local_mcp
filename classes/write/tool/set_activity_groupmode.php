@@ -25,6 +25,7 @@
 namespace local_mcp\write\tool;
 
 use context;
+use local_mcp\write\preview_labels;
 use context_module;
 use local_mcp\course\activity_settings_service;
 use local_mcp\security\authenticated_identity;
@@ -106,7 +107,14 @@ final class set_activity_groupmode extends base_tool {
      * @return array Return value.
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
-        return activity_settings_service::groupmode_preview($arguments, $identity);
+        $preview = activity_settings_service::groupmode_preview($arguments, $identity);
+        [$course, $cm] = get_course_and_cm_from_cmid($preview['cmid']);
+        $modes = [NOGROUPS => 'groupsnone', SEPARATEGROUPS => 'groupsseparate', VISIBLEGROUPS => 'groupsvisible'];
+        return $preview + preview_labels::course($course) + [
+            'activityname' => preview_labels::label($cm->name, context_module::instance($cm->id)),
+            'old_groupmode_name' => get_string($modes[$preview['old_groupmode']]),
+            'new_groupmode_name' => get_string($modes[$preview['new_groupmode']]),
+        ];
     }
 
     /**

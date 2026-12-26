@@ -26,6 +26,7 @@ namespace mcptool_forum\write;
 
 use coding_exception;
 use context;
+use local_mcp\write\preview_labels;
 use context_module;
 use dml_exception;
 use local_mcp\exception\api_exception;
@@ -105,8 +106,15 @@ final class reply_to_post extends base_tool {
      * @return array
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
-        $this->validate_target($arguments, $identity);
-        return parent::preview($arguments, $identity);
+        [$parent, $discussion, $forum, $course, $context] = $this->validate_target($arguments, $identity);
+        return parent::preview($arguments, $identity) + preview_labels::course($course) + [
+            'cmid' => (int)$context->instanceid,
+            'forumid' => (int)$forum->id,
+            'forumname' => preview_labels::label($forum->name, $context),
+            'discussionid' => (int)$discussion->id,
+            'discussionname' => preview_labels::label($discussion->name, $context),
+            'postsubject' => preview_labels::label($parent->subject, $context),
+        ];
     }
 
     /**
@@ -125,17 +133,16 @@ final class reply_to_post extends base_tool {
             throw new api_exception('permission_denied', 403);
         }
         $context = input_guard::instance("forum", (int)$forum->id, (int)$discussion->course);
-        [, $cm] = get_course_and_cm_from_cmid((int)$context->instanceid, 'forum');
+        [$course, $cm] = get_course_and_cm_from_cmid((int)$context->instanceid, 'forum');
         if (!$cm->uservisible) {
             throw new api_exception('permission_denied', 403);
         }
         $context = context_module::instance($cm->id);
-        $course = get_course($forum->course);
         if (!forum_user_can_see_post($forum, $discussion, $parent, $USER, $cm)
             || !forum_user_can_post($forum, $discussion, $USER, $cm, $course, $context)) {
             throw new api_exception('permission_denied', 403);
         }
-        return [$parent, $discussion];
+        return [$parent, $discussion, $forum, $course, $context];
     }
 
     /**

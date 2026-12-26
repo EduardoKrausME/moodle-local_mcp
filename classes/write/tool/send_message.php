@@ -27,6 +27,7 @@ namespace local_mcp\write\tool;
 use local_mcp\exception\api_exception;
 use local_mcp\security\input_guard;
 use context;
+use local_mcp\write\preview_labels;
 use context_user;
 use core\message\message;
 use local_mcp\security\authenticated_identity;
@@ -100,8 +101,10 @@ final class send_message extends base_tool {
      * @return array
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
-        $this->validate_target($arguments, $identity);
-        return parent::preview($arguments, $identity);
+        $recipient = $this->validate_target($arguments, $identity);
+        return parent::preview($arguments, $identity) + [
+            'touserfullname' => preview_labels::user($recipient, $this->resolve_context($arguments), $identity->userid),
+        ];
     }
 
     /**
