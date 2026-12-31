@@ -66,7 +66,8 @@ final class gradebook_completion_tools_test extends advanced_testcase {
         $this->resetAfterTest();
         $this->setAdminUser();
         $course = $this->getDataGenerator()->create_course();
-        $this->getDataGenerator()->create_module("assign", ["course" => $course->id]);
+        $assignment = $this->getDataGenerator()->create_module("assign", ["course" => $course->id,
+            "name" => "Gradebook assignment"]);
         $identity = new authenticated_identity((int)get_admin()->id, "test", ["mcp:read", "mcp:write"]);
         $before = gradebook_service::structure(["courseid" => $course->id], $identity);
         $this->assertGreaterThan(0, $before["total_items"]);
@@ -82,6 +83,9 @@ final class gradebook_completion_tools_test extends advanced_testcase {
             "expected_item_sha256" => $item["item_sha256"], "hidden" => true];
         $preview = gradebook_service::visibility_preview($args, $identity);
         $this->assertTrue($preview["requested_hidden"]);
+        $this->assertSame($course->fullname, $preview["coursename"]);
+        $this->assertSame($assignment->name, $preview["activityname"]);
+        $this->assertSame($item["name"], $preview["itemname"]);
         $saved = gradebook_service::set_visibility($args, $identity);
         $this->assertTrue($saved["changed"]);
         $this->assertSame(1, (int)$DB->get_field("grade_items", "hidden",

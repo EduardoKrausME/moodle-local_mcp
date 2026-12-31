@@ -28,6 +28,7 @@ use context;
 use context_module;
 use local_mcp\assignment\feedback_service;
 use local_mcp\security\authenticated_identity;
+use local_mcp\write\preview_labels;
 
 /**
  * Save teacher-approved feedback without automatically setting or publishing grades.
@@ -123,7 +124,7 @@ final class save_assignment_feedback extends base_tool {
             "proposed_feedback" => $arguments["feedback"],
             "grade_unchanged" => true,
             "requires_teacher_approval" => true,
-        ];
+        ] + preview_labels::assignment($assign, (int)$arguments["userid"], $identity->userid);
     }
 
     /**

@@ -27,6 +27,7 @@ namespace mcptool_assign\write;
 use context;
 use context_module;
 use local_mcp\security\authenticated_identity;
+use local_mcp\write\preview_labels;
 use mcptool_assign\service;
 
 /**
@@ -105,10 +106,11 @@ final class set_marking_workflow extends \local_mcp\write\tool\base_tool {
      * @return array Return value.
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
-        service::student((int)$arguments["cmid"],
+        $assignment = service::student((int)$arguments["cmid"],
             (int)$arguments["userid"], $identity);
         return ["operation" => $this->get_name(), "arguments" => $arguments,
-            "requires_confirmation" => true];
+            "requires_confirmation" => true] + preview_labels::assignment(
+                $assignment, (int)$arguments["userid"], $identity->userid);
     }
 
     /**

@@ -48,6 +48,40 @@ final class preview_labels {
         ];
     }
 
+    /**
+     * Name an authorized assignment target without bypassing anonymous marking or allocation.
+     *
+     * @param \assign $assignment Already authorized assignment.
+     * @param int $userid Student being assessed.
+     * @param int $actorid Acting user.
+     * @return array
+     */
+    public static function assignment(\assign $assignment, int $userid, int $actorid): array {
+        global $DB, $USER;
+        $context = $assignment->get_context();
+        $instance = $assignment->get_instance();
+        $fullname = null;
+        if ((int)$USER->id === $actorid && $assignment->can_view_submission($userid) &&
+                (empty($instance->blindmarking) || !empty($instance->revealidentities))) {
+            $allocated = true;
+            if (!empty($instance->markingworkflow) && !empty($instance->markingallocation) &&
+                    !has_capability('mod/assign:manageallocations', $context, $actorid)) {
+                $flags = $assignment->get_user_flags($userid, false);
+                $allocated = (int)($flags->allocatedmarker ?? 0) === $actorid;
+            }
+            if ($allocated) {
+                $user = $DB->get_record('user', ['id' => $userid, 'deleted' => 0]);
+                if ($user) {
+                    $fullname = self::user($user, $context, $actorid);
+                }
+            }
+        }
+        return self::course($assignment->get_course()) + [
+            'activityname' => self::label($instance->name, $context),
+            'userfullname' => $fullname,
+        ];
+    }
+
     /** A valid operation does not by itself grant access to the target profile. */
     public static function user(stdClass $user, context $context, int $actorid): ?string {
         global $CFG, $USER;

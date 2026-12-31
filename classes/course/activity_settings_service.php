@@ -28,6 +28,8 @@ use availability_grade\condition;
 use cache;
 use context_module;
 use core_availability\tree;
+use core_courseformat\formatactions;
+use core_courseformat\local\cmactions;
 use core_plugin_manager;
 use local_mcp\exception\api_exception;
 use local_mcp\security\authenticated_identity;
@@ -194,8 +196,15 @@ final class activity_settings_service {
     public static function set_groupmode(array $a, authenticated_identity $identity): array {
         global $CFG;
         $preview = self::groupmode_preview($a, $identity);
-        require_once($CFG->dirroot . "/course/lib.php");
-        $updated = set_coursemodule_groupmode($preview["cmid"], $preview["new_groupmode"]);
+        // The course-format action replaced the legacy API in Moodle 5.2.
+        if (method_exists(cmactions::class, 'set_groupmode')) {
+            $courseid = (int)context_module::instance($preview["cmid"])->get_course_context()->instanceid;
+            $updated = formatactions::cm($courseid)->set_groupmode(
+                $preview["cmid"], $preview["new_groupmode"]);
+        } else {
+            require_once($CFG->dirroot . "/course/lib.php");
+            $updated = set_coursemodule_groupmode($preview["cmid"], $preview["new_groupmode"]);
+        }
         return ["cmid" => $preview["cmid"], "changed" => (bool)$updated,
             "groupmode" => $preview["new_groupmode"]];
     }

@@ -162,6 +162,42 @@ final class course_group_settings_tools_test extends advanced_testcase {
     }
 
     /**
+     * Group mode updates must invalidate the course cache and avoid deprecated APIs.
+     */
+    public function test_groupmode_core_api_updates_and_preserves_noop(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course(['groupmode' => NOGROUPS, 'groupmodeforce' => 0]);
+        $forum = $generator->create_module('forum', ['course' => $course->id, 'groupmode' => NOGROUPS]);
+        $identity = new authenticated_identity((int)get_admin()->id, 'test', ['mcp:write']);
+        $args = ['cmid' => (int)$forum->cmid, 'groupmode' => VISIBLEGROUPS, 'expected_groupmode' => NOGROUPS];
+        $this->assertEquals(NOGROUPS, get_fast_modinfo($course->id)->get_cm($forum->cmid)->groupmode);
+
+        $this->resetDebugging();
+        $changed = activity_settings_service::set_groupmode($args, $identity);
+        $this->assertDebuggingNotCalled();
+        $this->assertTrue($changed['changed']);
+        $this->assertEquals(VISIBLEGROUPS, get_fast_modinfo($course->id)->get_cm($forum->cmid)->groupmode);
+        $this->assertEquals(VISIBLEGROUPS, $DB->get_field('course_modules', 'groupmode', ['id' => $forum->cmid]));
+
+        $args['expected_groupmode'] = VISIBLEGROUPS;
+        $noop = activity_settings_service::set_groupmode($args, $identity);
+        $this->assertDebuggingNotCalled();
+        $this->assertFalse($noop['changed']);
+
+        $args['expected_groupmode'] = NOGROUPS;
+        try {
+            activity_settings_service::set_groupmode($args, $identity);
+            $this->fail('A stale group mode preview was accepted.');
+        } catch (api_exception $e) {
+            $this->assertSame('groupmode_changed', $e->machinecode);
+        }
+        $this->assertEquals(VISIBLEGROUPS, $DB->get_field('course_modules', 'groupmode', ['id' => $forum->cmid]));
+    }
+
+    /**
      * Method test_student_cannot_manage_groups_or_module_settings.
      *
      * @return void Return value.

@@ -245,6 +245,13 @@ final class quiz_structure_test extends advanced_testcase {
         $this->assertStringContainsString("Practice feedback",
             $attemptobj->get_overall_feedback(quiz_rescale_grade($attemptobj->get_sum_marks(), $record, false)));
         $this->setAdminUser();
+        $regrade = \mcptool_quiz\regrade_service::preview([
+            "cmid" => $quiz["cmid"], "attemptid" => (int)$attempt->id,
+        ], $identity);
+        $this->assertSame("Attempt quiz", $regrade["activityname"]);
+        $this->assertSame($course->fullname, $regrade["coursename"]);
+        $this->assertSame(fullname($student, true), $regrade["userfullname"]);
+        $this->assertSame((int)$attempt->id, $regrade["attemptid"]);
         try {
             quiz_service::update_preview(["cmid" => $quiz["cmid"], "shuffleanswers" => true], $identity);
             $this->fail("An existing attempt did not block a pedagogical update.");

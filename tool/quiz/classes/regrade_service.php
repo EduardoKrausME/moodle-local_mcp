@@ -24,8 +24,10 @@
 
 namespace mcptool_quiz;
 
+use context_module;
 use local_mcp\exception\api_exception;
 use local_mcp\security\authenticated_identity;
+use local_mcp\write\preview_labels;
 
 /**
  * Regrade a single finished attempt through Moodle's report engine.
@@ -35,13 +37,20 @@ final class regrade_service {
      * @return array Current attempt state and concurrency fingerprint.
      */
     public static function preview(array $a, authenticated_identity $identity): array {
+        global $DB;
         [$quiz, $cm, $attempt] = quiz_service::attempt((int)$a["cmid"],
             (int)$a["attemptid"], $identity, "mod/quiz:regrade");
         if ($attempt->state !== "finished") {
             throw new api_exception("attempt_not_finished", 409);
         }
-        return ["quizid" => (int)$quiz->id, "attemptid" => (int)$attempt->id,
-            "userid" => (int)$attempt->userid, "sumgrades" => (float)$attempt->sumgrades,
+        $context = context_module::instance($cm->id);
+        $user = $DB->get_record('user', ['id' => $attempt->userid, 'deleted' => 0]);
+        return preview_labels::course(get_course($cm->course)) + [
+            "cmid" => (int)$cm->id, "quizid" => (int)$quiz->id,
+            "activityname" => preview_labels::label($quiz->name, $context),
+            "attemptid" => (int)$attempt->id, "userid" => (int)$attempt->userid,
+            "userfullname" => $user ? preview_labels::user($user, $context, $identity->userid) : null,
+            "sumgrades" => (float)$attempt->sumgrades,
             "timemodified" => (int)$attempt->timemodified, "regrade_scope" => "single_attempt",
             "will_update_gradebook" => true];
     }
@@ -62,7 +71,7 @@ final class regrade_service {
         require_once($CFG->dirroot . "/mod/quiz/report/overview/report.php");
         require_once($CFG->dirroot . "/question/engine/lib.php");
         $transaction = $DB->start_delegated_transaction();
-        $report = new regrade_report(\context_module::instance($cm->id));
+        $report = new regrade_report(context_module::instance($cm->id));
         $messages = $report->regrade_attempt($attempt, false, null);
         if ($messages) {
             throw new api_exception("quiz_regrade_validation_failed", 409);

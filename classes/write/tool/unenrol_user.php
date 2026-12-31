@@ -27,6 +27,8 @@ namespace local_mcp\write\tool;
 use context;
 use context_course;
 use local_mcp\security\authenticated_identity;
+use local_mcp\security\capability_guard;
+use local_mcp\write\preview_labels;
 
 /**
  * Class unenrol_user.
@@ -115,8 +117,17 @@ final class unenrol_user extends base_tool {
      * @return array Return value.
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
-        return ['courseid' => (int)$arguments['courseid'], 'userid' => (int)$arguments['userid'],
-            'currently_enrolled' => is_enrolled($this->resolve_context($arguments), (int)$arguments['userid'])];
+        global $DB;
+        $context = $this->resolve_context($arguments);
+        capability_guard::check($this->get_required_capability(), $context, $identity->userid);
+        $userid = (int)$arguments['userid'];
+        $enrolled = is_enrolled($context, $userid);
+        $user = $enrolled ? $DB->get_record('user', ['id' => $userid, 'deleted' => 0]) : null;
+        return preview_labels::course(get_course($context->instanceid)) + [
+            'userid' => $userid,
+            'userfullname' => $user ? preview_labels::user($user, $context, $identity->userid) : null,
+            'currently_enrolled' => $enrolled,
+        ];
     }
 
     /**

@@ -25,10 +25,12 @@
 namespace local_mcp\grades;
 
 use context_course;
+use context_module;
 use grade_item;
 use local_mcp\exception\api_exception;
 use local_mcp\security\authenticated_identity;
 use local_mcp\security\untrusted_content;
+use local_mcp\write\preview_labels;
 use stdClass;
 
 /**
@@ -184,7 +186,11 @@ final class gradebook_service {
         if (course_module_instance_pending_deletion($courseid, $item->itemmodule, $item->iteminstance)) {
             throw new api_exception("grade_item_pending_deletion", 409);
         }
-        return ["courseid" => $courseid, "itemid" => (int)$item->id,
+        $cm = get_coursemodule_from_instance($item->itemmodule, $item->iteminstance, $courseid, false, IGNORE_MISSING);
+        return preview_labels::course(get_course($courseid)) + [
+            "itemid" => (int)$item->id,
+            "itemname" => preview_labels::label((string)$item->itemname, $context),
+            "activityname" => $cm ? preview_labels::label($cm->name, context_module::instance($cm->id)) : null,
             "current_hidden" => (bool)$item->hidden, "requested_hidden" => (bool)$args["hidden"],
             "cascade" => false, "grade_values_changed" => false];
     }

@@ -170,6 +170,64 @@ final class invalid_input_test extends advanced_testcase {
     }
 
     /**
+     * A globally allowed activity capability must not disclose another course's activities.
+     */
+    public function test_tool_calls_require_access_to_activity_course(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $owncourse = $generator->create_course(['groupmode' => NOGROUPS, 'groupmodeforce' => 0]);
+        $othercourse = $generator->create_course(['groupmode' => NOGROUPS, 'groupmodeforce' => 0]);
+        $own = $generator->create_module('page', ['course' => $owncourse->id, 'name' => 'Own page']);
+        $other = $generator->create_module('page', ['course' => $othercourse->id, 'name' => 'Other page']);
+        $teacher = $generator->create_user();
+        $generator->enrol_user($teacher->id, $owncourse->id, 'editingteacher');
+        $this->setUser($teacher);
+        $identity = new authenticated_identity((int)$teacher->id, 'test', ['mcp:read', 'mcp:write']);
+        $this->assertTrue(has_capability('mod/page:view', \context_module::instance($other->cmid), $teacher->id));
+        $this->assertFalse(can_access_course($othercourse, $teacher->id, '', true));
+
+        $server = new \local_mcp\protocol\mcp_server('server');
+        $call = new \ReflectionMethod($server, 'call_tool');
+        if (PHP_VERSION_ID < 80100) {
+            $call->setAccessible(true);
+        }
+        $token = 'test-activity-course-access';
+        $ownread = $call->invoke($server, 'page_get_content', ['cmid' => (int)$own->cmid], [], $identity, $token);
+        $this->assertSame('Own page', $ownread['name']);
+        $draft = [
+            'cmid' => (int)$own->cmid, 'groupmode' => SEPARATEGROUPS, 'expected_groupmode' => NOGROUPS,
+        ];
+        $ownpreview = $call->invoke($server, 'set_activity_groupmode',
+            $draft + ['dry_run' => true], [], $identity, $token);
+        $this->assertTrue($ownpreview['dry_run']);
+        $this->assertSame('Own page', $ownpreview['preview']['activityname']);
+
+        $expected = new api_exception('permission_denied', 403);
+        foreach ([(int)$other->cmid, 999999999] as $cmid) {
+            $mode = ['cmid' => $cmid, 'groupmode' => SEPARATEGROUPS, 'expected_groupmode' => NOGROUPS];
+            $cases = [
+                ['page_get_content', ['cmid' => $cmid]],
+                ['set_activity_groupmode', $mode],
+                ['set_activity_groupmode', $mode + ['dry_run' => true]],
+                ['set_activity_groupmode', $mode + ['confirmation_token' => 'mcp_confirm_test']],
+            ];
+            foreach ($cases as [$name, $args]) {
+                try {
+                    $call->invoke($server, $name, $args, [], $identity, $token);
+                    $this->fail('Unexpected access to ' . $name);
+                } catch (api_exception $e) {
+                    $this->assertSame($expected->machinecode, $e->machinecode);
+                    $this->assertSame(403, $e->httpstatus);
+                    $this->assertSame([], $e->details);
+                    $this->assertSame($expected->get_public_message(), $e->get_public_message());
+                }
+            }
+        }
+        $this->assertEquals(NOGROUPS, $DB->get_field('course_modules', 'groupmode', ['id' => $other->cmid]));
+    }
+
+    /**
      * Only missing targets and access denials should be masked.
      */
     public function test_context_preserves_validation_and_database_failures(): void {
@@ -336,6 +394,116 @@ final class invalid_input_test extends advanced_testcase {
         $this->assertSame(get_string('groupsnone'), $mode['old_groupmode_name']);
         $this->assertSame(get_string('groupsvisible'), $mode['new_groupmode_name']);
         $this->assertSame(VISIBLEGROUPS, $mode['new_groupmode']);
+    }
+
+    /**
+     * Advanced assignment confirmations identify the authorized target without changing arguments or grades.
+     */
+    public function test_advanced_grading_previews_include_names(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course(['fullname' => 'Assessment course']);
+        $student = $generator->create_user();
+        $generator->enrol_user($student->id, $course->id, 'student');
+        $assign = $generator->create_module('assign', [
+            'course' => $course->id, 'name' => 'Written assessment', 'blindmarking' => 0,
+            'teamsubmission' => 0, 'assignfeedback_comments_enabled' => 1,
+        ]);
+        $identity = new authenticated_identity((int)get_admin()->id, 'test', ['mcp:write']);
+        $base = ['cmid' => (int)$assign->cmid, 'userid' => (int)$student->id];
+        $cases = [
+            [new \mcptool_assign\write\apply_rubric_draft(), ['expected_submission_timemodified' => 0,
+                'criteria' => [['criterionid' => 1, 'levelid' => 1]]]],
+            [new \mcptool_assign\write\release_grades(), ['expected_state' => 'readyforrelease']],
+            [new \mcptool_assign\write\reopen_submission(), ['expected_submission_timemodified' => 0]],
+            [new \mcptool_assign\write\save_grade_and_feedback(), ['expected_submission_timemodified' => 0,
+                'grade' => 75, 'feedback' => 'Good work', 'expected_feedback_sha256' => hash('sha256', '')]],
+            [new \mcptool_assign\write\set_extension(), ['extensionduedate' => time() + 86400]],
+            [new \mcptool_assign\write\set_marking_workflow(), ['state' => 'readyforreview', 'expected_state' => 'inmarking']],
+        ];
+        foreach ($cases as [$tool, $extra]) {
+            $args = $base + $extra;
+            $preview = $tool->preview($args, $identity);
+            $this->assertSame($args, $preview['arguments']);
+            $this->assertSame('Assessment course', $preview['coursename']);
+            $this->assertSame('Written assessment', $preview['activityname']);
+            $this->assertSame(fullname($student, true), $preview['userfullname']);
+            $this->assertStringNotContainsString($student->email, json_encode($preview));
+        }
+        [$record] = \mcptool_assign\service::assignment($assign->cmid, $identity);
+        $submission = $record->get_user_submission($student->id, true);
+        $DB->set_field('assign_submission', 'status', ASSIGN_SUBMISSION_STATUS_SUBMITTED, ['id' => $submission->id]);
+        $feedback = (new \local_mcp\write\tool\save_assignment_feedback())->preview($base + [
+            'feedback' => 'Feedback only', 'expected_submission_timemodified' => (int)$submission->timemodified,
+            'expected_feedback_sha256' => hash('sha256', ''),
+        ], $identity);
+        $this->assertSame('Written assessment', $feedback['activityname']);
+        $this->assertSame('Assessment course', $feedback['coursename']);
+        $this->assertSame(fullname($student, true), $feedback['userfullname']);
+
+        $unenrol = (new \local_mcp\write\tool\unenrol_user())->preview([
+            'courseid' => (int)$course->id, 'userid' => (int)$student->id,
+        ], $identity);
+        $this->assertSame('Assessment course', $unenrol['coursename']);
+        $this->assertSame(fullname($student, true), $unenrol['userfullname']);
+        $this->assertTrue($unenrol['currently_enrolled']);
+        $this->assertFalse($DB->record_exists('assign_grades', ['assignment' => $assign->id, 'userid' => $student->id]));
+    }
+
+    /**
+     * Student identities must remain hidden when the underlying assignment uses blind marking.
+     */
+    public function test_advanced_grading_previews_reject_blind_marking(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $student = $generator->create_user();
+        $generator->enrol_user($student->id, $course->id, 'student');
+        $assign = $generator->create_module('assign', [
+            'course' => $course->id, 'blindmarking' => 1, 'revealidentities' => 0,
+        ]);
+        $identity = new authenticated_identity((int)get_admin()->id, 'test', ['mcp:write']);
+        $tool = new \mcptool_assign\write\save_grade_and_feedback();
+        $args = ['cmid' => (int)$assign->cmid, 'userid' => (int)$student->id];
+        try {
+            $tool->preview($args, $identity);
+            $this->fail('Anonymous marking must not produce an identifiable preview.');
+        } catch (api_exception $e) {
+            $this->assertSame('blind_marking_unsupported', $e->machinecode);
+        }
+    }
+
+    /**
+     * A grader without allocation cannot obtain a name from an assignment preview.
+     */
+    public function test_assignment_preview_hides_unallocated_student_name(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $teacher = $generator->create_user();
+        $student = $generator->create_user();
+        $generator->enrol_user($teacher->id, $course->id, 'teacher');
+        $generator->enrol_user($student->id, $course->id, 'student');
+        $assign = $generator->create_module('assign', [
+            'course' => $course->id, 'name' => 'Allocated assessment', 'markingworkflow' => 1,
+            'markingallocation' => 1,
+        ]);
+        $context = \context_module::instance($assign->cmid);
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'teacher'], MUST_EXIST);
+        assign_capability('mod/assign:manageallocations', CAP_PROHIBIT, $roleid, $context->id, true);
+        $this->setUser($teacher);
+        $this->assertTrue(has_capability('mod/assign:grade', $context, $teacher->id));
+        $this->assertFalse(has_capability('mod/assign:manageallocations', $context, $teacher->id));
+        $identity = new authenticated_identity((int)$teacher->id, 'test', ['mcp:write']);
+        $preview = (new \mcptool_assign\write\release_grades())->preview([
+            'cmid' => (int)$assign->cmid, 'userid' => (int)$student->id, 'expected_state' => 'readyforrelease',
+        ], $identity);
+        $this->assertSame('Allocated assessment', $preview['activityname']);
+        $this->assertNull($preview['userfullname']);
     }
 
     /** Both paths must refuse the target with the same public error. */

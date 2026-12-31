@@ -589,6 +589,14 @@ final class mcp_server {
         $iswrite = $tool instanceof tool_interface;
         try {
             $context = $tool->resolve_context($arguments);
+            // Activity capabilities such as mod/page:view may be granted to every authenticated user.
+            // Require access to the containing course before disclosing or changing its activities.
+            if ($context instanceof \context_module) {
+                $courseid = (int)$context->get_course_context()->instanceid;
+                if ($courseid !== (int)SITEID && !can_access_course(get_course($courseid), $userid, '', true)) {
+                    throw new api_exception('permission_denied', 403);
+                }
+            }
         } catch (\dml_missing_record_exception | api_exception $e) {
             if ($e instanceof api_exception && !in_array($e->httpstatus, [403, 404], true)) {
                 throw $e;
