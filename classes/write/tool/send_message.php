@@ -131,6 +131,7 @@ final class send_message extends base_tool {
         $from = $DB->get_record('user', ['id' => $identity->userid, 'deleted' => 0], '*', MUST_EXIST);
         $to = $this->validate_target($arguments, $identity);
         $message = new message();
+        $message->courseid = SITEID;
         $message->component = 'moodle';
         $message->name = 'instantmessage';
         $message->userfrom = $from;
