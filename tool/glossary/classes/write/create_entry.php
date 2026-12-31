@@ -25,10 +25,10 @@
 namespace mcptool_glossary\write;
 
 use context;
-use context_module;
 use local_mcp\security\authenticated_identity;
+use local_mcp\security\input_guard;
 use local_mcp\write\tool\base_tool;
-use mod_glossary\external;
+use mod_glossary_external;
 
 /**
  * Delegate to the existing Moodle glossary external API, including its validation and events.
@@ -90,7 +90,7 @@ final class create_entry extends base_tool {
      * @return context Return value.
      */
     public function resolve_context(array $a): context {
-        return context_module::instance((int)$a['cmid'], MUST_EXIST);
+        return input_guard::module((int)$a['cmid'], 'glossary');
     }
 
     /**
@@ -101,10 +101,12 @@ final class create_entry extends base_tool {
      * @return array Return value.
      */
     public function execute(array $a, authenticated_identity $identity): array {
-        global $DB;
+        global $CFG, $DB;
         $cm = get_coursemodule_from_id('glossary', (int)$a['cmid'], 0, false, MUST_EXIST);
         $glossary = $DB->get_record('glossary', ['id' => $cm->instance], '*', MUST_EXIST);
-        $result = external::add_entry(
+        // The Moodle glossary external API uses a global class on all supported versions.
+        require_once($CFG->dirroot . '/mod/glossary/classes/external.php');
+        $result = mod_glossary_external::add_entry(
             (int)$glossary->id,
             clean_param($a['concept'], PARAM_TEXT),
             clean_text($a['definition'], FORMAT_HTML),
