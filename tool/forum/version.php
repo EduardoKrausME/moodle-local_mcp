@@ -24,12 +24,12 @@
 
 defined('MOODLE_INTERNAL') || die;
 
-$plugin->release = '1.0.1';
-$plugin->version = 2026100800;
+$plugin->release = '1.0.2';
+$plugin->version = 2027010100;
 $plugin->component = 'mcptool_forum';
 $plugin->requires = 2020110900;
 $plugin->maturity = MATURITY_STABLE;
 
 $plugin->dependencies = [
-    "local_mcp" => 2026112001,
+    "local_mcp" => 2027010100,
 ];

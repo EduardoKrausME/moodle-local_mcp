@@ -25,11 +25,11 @@
 defined('MOODLE_INTERNAL') || die;
 
 $plugin->component = "mcptool_assign";
-$plugin->version = 2026102200;
-$plugin->release = "1.0.0";
+$plugin->version = 2027010100;
+$plugin->release = "1.0.1";
 $plugin->requires = 2020110900;
 $plugin->maturity = MATURITY_STABLE;
 
 $plugin->dependencies = [
-    "local_mcp" => 2026112001,
+    "local_mcp" => 2027010100,
 ];

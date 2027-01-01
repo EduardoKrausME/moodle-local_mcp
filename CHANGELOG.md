@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.19 - 2027-01-01
+
+- Keep site administrator account management in Moodle, with native management links, consistent authorization checks and safe account suspension.
+- Correct instant message delivery, course creator enrolment and glossary entry creation.
+- Enforce course access for activity tools, revalidate write targets and improve confirmation previews with authorized names.
+- Inherit configured quiz review defaults and verify the persisted settings against the approved plan.
+- Finalize assignment rubric grades through native Moodle grading and marking workflow APIs while preserving grade release controls.
+- Extend regression coverage and CI to Moodle 3.10, 4.0, 4.5, 5.2 and 5.3 on MariaDB and PostgreSQL.
+
+**Deployment:** install the updated plugin files, run the Moodle plugin upgrade, and refresh MCP discovery.
+
+**Comparison:** [1.4.18...1.4.19](https://github.com/EduardoKrausME/moodle-local_mcp/compare/1.4.18...1.4.19)
+
 ## 1.4.18 - 2026-12-13
 
 - Add `bulk_quiz_add_questions`: attach up to 100 existing bank questions across multiple quizzes and courses using one official preview and one single-use, state-bound confirmation. Validate each target's capabilities and extension access policies, reject duplicate bank entries and stale question or layout hashes, and simulate append-only pagination in request order.
