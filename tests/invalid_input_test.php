@@ -409,19 +409,29 @@ final class invalid_input_test extends advanced_testcase {
         $generator->enrol_user($student->id, $course->id, 'student');
         $assign = $generator->create_module('assign', [
             'course' => $course->id, 'name' => 'Written assessment', 'blindmarking' => 0,
-            'teamsubmission' => 0, 'assignfeedback_comments_enabled' => 1,
+            'teamsubmission' => 0, 'assignfeedback_comments_enabled' => 1, 'markingworkflow' => 1,
         ]);
         $identity = new authenticated_identity((int)get_admin()->id, 'test', ['mcp:write']);
         $base = ['cmid' => (int)$assign->cmid, 'userid' => (int)$student->id];
+        [$record] = \mcptool_assign\service::assignment($assign->cmid, $identity);
+        $submission = $record->get_user_submission($student->id, true);
+        $DB->set_field('assign_submission', 'status', ASSIGN_SUBMISSION_STATUS_SUBMITTED, ['id' => $submission->id]);
+        $rubricgenerator = $generator->get_plugin_generator('gradingform_rubric');
+        $controller = $rubricgenerator->create_instance(
+            \context_module::instance($assign->cmid), 'mod_assign', 'submissions', 'Rubric', 'Description',
+            ['Content' => ['Low' => 0, 'High' => 1]]);
+        $criterion = $rubricgenerator->get_level_and_criterion_for_values($controller, 'Content', 1);
+        $rubricargs = [
+            'expected_submission_timemodified' => (int)$submission->timemodified,
+            'criteria' => [['criterionid' => (int)$criterion['criterion']->id, 'levelid' => (int)$criterion['level']->id]],
+        ];
         $cases = [
-            [new \mcptool_assign\write\apply_rubric_draft(), ['expected_submission_timemodified' => 0,
-                'criteria' => [['criterionid' => 1, 'levelid' => 1]]]],
+            [new \mcptool_assign\write\apply_rubric_draft(), $rubricargs],
             [new \mcptool_assign\write\release_grades(), ['expected_state' => 'readyforrelease']],
             [new \mcptool_assign\write\reopen_submission(), ['expected_submission_timemodified' => 0]],
             [new \mcptool_assign\write\save_grade_and_feedback(), ['expected_submission_timemodified' => 0,
                 'grade' => 75, 'feedback' => 'Good work', 'expected_feedback_sha256' => hash('sha256', '')]],
             [new \mcptool_assign\write\set_extension(), ['extensionduedate' => time() + 86400]],
-            [new \mcptool_assign\write\set_marking_workflow(), ['state' => 'readyforreview', 'expected_state' => 'inmarking']],
         ];
         foreach ($cases as [$tool, $extra]) {
             $args = $base + $extra;
@@ -432,9 +442,6 @@ final class invalid_input_test extends advanced_testcase {
             $this->assertSame(fullname($student, true), $preview['userfullname']);
             $this->assertStringNotContainsString($student->email, json_encode($preview));
         }
-        [$record] = \mcptool_assign\service::assignment($assign->cmid, $identity);
-        $submission = $record->get_user_submission($student->id, true);
-        $DB->set_field('assign_submission', 'status', ASSIGN_SUBMISSION_STATUS_SUBMITTED, ['id' => $submission->id]);
         $feedback = (new \local_mcp\write\tool\save_assignment_feedback())->preview($base + [
             'feedback' => 'Feedback only', 'expected_submission_timemodified' => (int)$submission->timemodified,
             'expected_feedback_sha256' => hash('sha256', ''),
@@ -450,6 +457,22 @@ final class invalid_input_test extends advanced_testcase {
         $this->assertSame(fullname($student, true), $unenrol['userfullname']);
         $this->assertTrue($unenrol['currently_enrolled']);
         $this->assertFalse($DB->record_exists('assign_grades', ['assignment' => $assign->id, 'userid' => $student->id]));
+
+        // A workflow preview now requires a real grade or a complete draft and does not finalize it.
+        $draft = \mcptool_assign\service::rubric_draft($base + $rubricargs, $identity);
+        $workflowargs = $base + ['state' => 'readyforreview', 'expected_state' => ''];
+        $workflow = (new \mcptool_assign\write\set_marking_workflow())->preview($workflowargs, $identity);
+        $this->assertSame($workflowargs, $workflow['arguments']);
+        $this->assertSame('Assessment course', $workflow['coursename']);
+        $this->assertSame('Written assessment', $workflow['activityname']);
+        $this->assertSame(fullname($student, true), $workflow['userfullname']);
+        $this->assertStringNotContainsString($student->email, json_encode($workflow));
+        $this->assertTrue($workflow['finalizes_rubric']);
+        $this->assertEquals(-1, $DB->get_field('assign_grades', 'grade', [
+            'assignment' => $assign->id, 'userid' => $student->id,
+        ]));
+        $this->assertEquals(\gradingform_instance::INSTANCE_STATUS_INCOMPLETE,
+            $DB->get_field('grading_instances', 'status', ['id' => $draft['gradinginstanceid']]));
     }
 
     /**
