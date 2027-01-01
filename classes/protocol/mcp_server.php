@@ -765,6 +765,7 @@ final class mcp_server {
             $quizpreview = null;
             $quizhashfield = null;
             $forumpreview = null;
+            $rubricpreview = null;
             if ($tool instanceof \mcptool_forum\write\create_discussion) {
                 // Resolve the default once per request and bind it to the approved arguments.
                 $forumpreview = $tool->preview($arguments, $identity);
@@ -779,6 +780,9 @@ final class mcp_server {
             } else if ($name === "replace_course_completion_activity") {
                 $replacementpreview = $tool->preview($arguments, $identity);
                 $confirmationarguments["_replacement_sha256"] = $replacementpreview["replacement_sha256"];
+            } else if (in_array($name, ["assign_apply_rubric_draft", "assign_set_marking_workflow"], true)) {
+                $rubricpreview = $tool->preview($arguments, $identity);
+                $confirmationarguments["_rubric_state_sha256"] = $rubricpreview["rubric_state_sha256"];
             } else if (in_array($name, ["quiz_add_question", "quiz_update_activity", "quiz_create_activity",
                     "quiz_set_question_version", "bulk_quiz_add_questions"], true)) {
                 $quizpreview = $tool->preview($arguments, $identity);
@@ -793,7 +797,7 @@ final class mcp_server {
             }
             if ($confirmation === '') {
                 $preview = $forumpreview ?? $positionpreview ?? $replacementpreview ?? $metadatapreview ?? $quizpreview
-                    ?? $tool->preview($arguments, $identity);
+                    ?? $rubricpreview ?? $tool->preview($arguments, $identity);
                 $confirmationmetadata = null;
                 $token = confirmation_service::issue(
                     $identity, $rawtoken, $name, $confirmationarguments, $context, $confirmationmetadata);
@@ -835,6 +839,9 @@ final class mcp_server {
                 if (in_array($name, ["quiz_add_question", "quiz_set_question_version"], true)) {
                     $arguments["expected_question_sha256"] = $quizpreview["question_sha256"];
                 }
+            }
+            if ($rubricpreview !== null) {
+                $arguments["expected_rubric_state_sha256"] = $rubricpreview["rubric_state_sha256"];
             }
             diagnostics::event('confirmation_accepted', [
                 'tool' => $name, 'userid' => $identity->userid,

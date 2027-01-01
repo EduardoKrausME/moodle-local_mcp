@@ -31,7 +31,7 @@ use local_mcp\write\preview_labels;
 use mcptool_assign\service;
 
 /**
- * Persist an unreleased rubric filling for teacher review; requires enabled marking workflow.
+ * Save an unreleased rubric draft or explicitly finalize its grade with finalize=true.
  */
 final class apply_rubric_draft extends \local_mcp\write\tool\base_tool {
     /**
@@ -49,7 +49,7 @@ final class apply_rubric_draft extends \local_mcp\write\tool\base_tool {
      * @return string Return value.
      */
     public function get_title(): string {
-        return "Save rubric draft";
+        return "Save or finalize rubric";
     }
 
     /**
@@ -58,7 +58,8 @@ final class apply_rubric_draft extends \local_mcp\write\tool\base_tool {
      * @return string Return value.
      */
     public function get_description(): string {
-        return "Persist an unreleased rubric filling for teacher review; requires enabled marking workflow.";
+        return "Save an unreleased rubric filling for teacher review, or set finalize=true to save its grade. "
+            . "With marking workflow, the grade stays unreleased.";
     }
 
     /**
@@ -76,7 +77,28 @@ final class apply_rubric_draft extends \local_mcp\write\tool\base_tool {
      * @return array Return value.
      */
     public function get_input_schema(): array {
-        return $this->object_schema(["cmid" => ["type" => "integer", "minimum" => 1], "userid" => ["type" => "integer", "minimum" => 1], "expected_submission_timemodified" => ["type" => "integer", "minimum" => 0], "criteria" => ["type" => "array", "minItems" => 1, "maxItems" => 50, "items" => ["type" => "object", "properties" => ["criterionid" => ["type" => "integer", "minimum" => 1], "levelid" => ["type" => "integer", "minimum" => 1], "remark" => ["type" => "string", "maxLength" => 2000]], "required" => ["criterionid", "levelid"], "additionalProperties" => false]]], ["cmid", "userid", "expected_submission_timemodified", "criteria"]);
+        return $this->object_schema([
+            "cmid" => ["type" => "integer", "minimum" => 1],
+            "userid" => ["type" => "integer", "minimum" => 1],
+            "expected_submission_timemodified" => ["type" => "integer", "minimum" => 0],
+            "finalize" => [
+                "type" => "boolean",
+                "description" => "Calculate and save the rubric grade. With marking workflow, keep the grade unreleased.",
+            ],
+            "criteria" => [
+                "type" => "array", "minItems" => 1, "maxItems" => 50,
+                "items" => [
+                    "type" => "object",
+                    "properties" => [
+                        "criterionid" => ["type" => "integer", "minimum" => 1],
+                        "levelid" => ["type" => "integer", "minimum" => 1],
+                        "remark" => ["type" => "string", "maxLength" => 2000],
+                    ],
+                    "required" => ["criterionid", "levelid"],
+                    "additionalProperties" => false,
+                ],
+            ],
+        ], ["cmid", "userid", "expected_submission_timemodified", "criteria"]);
     }
 
     /**
@@ -109,7 +131,7 @@ final class apply_rubric_draft extends \local_mcp\write\tool\base_tool {
         $assignment = service::student((int)$arguments["cmid"],
             (int)$arguments["userid"], $identity);
         return ["operation" => $this->get_name(), "arguments" => $arguments,
-            "requires_confirmation" => true] + preview_labels::assignment(
+            "requires_confirmation" => true] + service::rubric_preview($arguments, $identity) + preview_labels::assignment(
                 $assignment, (int)$arguments["userid"], $identity->userid);
     }
 

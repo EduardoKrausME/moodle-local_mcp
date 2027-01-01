@@ -481,61 +481,325 @@ final class service {
     }
 
     /**
-     * @return array Persist a rubric filling as an incomplete grading instance, without publishing a grade.
+     * Resolve the current native rubric controller, rather than an arbitrary grading definition.
+     *
+     * @param assign $assign Assignment.
+     * @return \gradingform_rubric_controller
      */
-    public static function rubric_draft(array $a, authenticated_identity $identity): array {
-        global $CFG, $DB;
-        [$assign, $submission] = self::grade_target($a, $identity);
-        if (empty($assign->get_instance()->markingworkflow)) {
-            throw new api_exception("marking_workflow_required_for_drafts", 409);
-        }
+    private static function rubric_controller(assign $assign): \gradingform_rubric_controller {
+        global $CFG;
         require_once($CFG->dirroot . "/grade/grading/lib.php");
         $manager = get_grading_manager($assign->get_context(), "mod_assign", "submissions");
         if ($manager->get_active_method() !== "rubric") {
             throw new api_exception("rubric_not_active", 409);
         }
-        $definition = self::guide($a, $identity);
-        if (empty($definition["criteria"])) {
-            throw new api_exception("rubric_not_configured", 409);
+        $controller = $manager->get_controller("rubric");
+        if (!$controller->is_form_available() || empty($controller->get_definition()->rubric_criteria)) {
+            throw new api_exception("rubric_not_available", 409);
         }
+        return $controller;
+    }
+
+    /**
+     * Check the marker allocation as well as the normal assignment and submission permissions.
+     *
+     * @param assign $assign Assignment.
+     * @param int $userid Student ID.
+     * @param authenticated_identity $identity Acting marker.
+     * @return void
+     */
+    private static function require_rubric_marker(assign $assign, int $userid, authenticated_identity $identity): void {
+        $instance = $assign->get_instance();
+        if ($instance->markingworkflow && !empty($instance->markingallocation) &&
+                !has_capability("mod/assign:manageallocations", $assign->get_context(), $identity->userid)) {
+            $flags = $assign->get_user_flags($userid, false);
+            if ((int)($flags->allocatedmarker ?? 0) !== $identity->userid) {
+                throw new api_exception("permission_denied", 403);
+            }
+        }
+    }
+
+    /**
+     * Validate a complete selection against the current rubric definition.
+     *
+     * @param \gradingform_rubric_controller $controller Native rubric controller.
+     * @param array $choices Requested criterion and level IDs.
+     * @return array
+     */
+    private static function rubric_filling(\gradingform_rubric_controller $controller, array $choices): array {
+        $criteria = $controller->get_definition()->rubric_criteria;
         $filling = [];
-        foreach ($a["criteria"] as $choice) {
+        foreach ($choices as $choice) {
             $id = (int)$choice["criterionid"];
             if (isset($filling[$id])) {
                 throw new api_exception("duplicate_rubric_criterion", 400);
             }
-            $filling[$id] = ["levelid" => (int)$choice["levelid"],
-                "remark" => clean_param((string)($choice["remark"] ?? ""), PARAM_TEXT)];
-        }
-        foreach ($definition["criteria"] as $criterion) {
-            $id = (int)$criterion["id"];
-            $valid = array_column($criterion["levels"], "id");
-            if (!isset($filling[$id]) || !in_array($filling[$id]["levelid"], $valid, true)) {
+            $levelid = (int)$choice["levelid"];
+            if (!isset($criteria[$id]["levels"][$levelid])) {
                 throw new api_exception("invalid_rubric_levels", 400);
             }
+            $filling[$id] = ["levelid" => $levelid,
+                "remark" => clean_param((string)($choice["remark"] ?? ""), PARAM_TEXT)];
         }
-        if (count($filling) !== count($definition["criteria"])) {
+        if (count($filling) !== count($criteria)) {
             throw new api_exception("invalid_rubric_criteria", 400);
         }
-        $grade = $assign->get_user_grade((int)$a["userid"], true);
-        $controller = $manager->get_controller("rubric");
-        if (!$controller->is_form_available()) {
-            throw new api_exception("rubric_not_available", 409);
-        }
-        $draft = $controller->get_or_create_instance(0, $identity->userid, $grade->id);
-        $draft->update(["criteria" => $filling]);
-        return ["draft_saved" => true, "published" => false,
-            "cmid" => (int)$a["cmid"], "userid" => (int)$a["userid"],
-            "gradinginstanceid" => (int)$draft->get_id(),
-            "definitionid" => (int)$definition["definitionid"]];
+        ksort($filling);
+        return ["criteria" => $filling];
     }
 
     /**
-     * @return array Update marking workflow and refresh gradebook via native assign API.
+     * Use the same grade range as the native assignment grading form.
+     *
+     * @param assign $assign Assignment.
+     * @param \gradingform_rubric_controller $controller Native rubric controller.
+     * @return void
      */
-    public static function workflow(array $a, authenticated_identity $identity): array {
+    private static function rubric_grade_range(assign $assign, \gradingform_rubric_controller $controller): void {
+        $range = make_grades_menu($assign->get_instance()->grade);
+        $scores = $controller->get_min_max_score();
+        if (!$range || !$scores || $scores["maxscore"] <= $scores["minscore"]) {
+            throw new api_exception("invalid_rubric_grade_range", 409);
+        }
+        $controller->set_grade_range($range, $assign->get_instance()->grade > 0);
+    }
+
+    /**
+     * Calculate a stable fingerprint of the grading inputs approved in the preview.
+     *
+     * @param array $data Grading state.
+     * @return string
+     */
+    private static function rubric_hash(array $data): string {
+        return hash("sha256", json_encode($data, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Prepare a rubric save or explicit finalization without creating any grade or draft.
+     *
+     * @param array $a Tool arguments.
+     * @param authenticated_identity $identity Acting marker.
+     * @return array
+     */
+    private static function rubric_target(array $a, authenticated_identity $identity): array {
+        [$assign, $submission] = self::grade_target($a, $identity);
+        $userid = (int)$a["userid"];
+        self::require_rubric_marker($assign, $userid, $identity);
+        $instance = $assign->get_instance();
+        $finalize = !empty($a["finalize"]);
+        if (empty($instance->markingworkflow) && !$finalize) {
+            throw new api_exception("marking_workflow_required_for_drafts", 409, "", [],
+                "Use finalize=true to save a rubric grade when marking workflow is disabled.");
+        }
+        $controller = self::rubric_controller($assign);
+        $filling = self::rubric_filling($controller, $a["criteria"]);
+        if ($finalize) {
+            self::rubric_grade_range($assign, $controller);
+        }
+        $grade = $assign->get_user_grade($userid, false, (int)$submission->attemptnumber);
+        $flags = $assign->get_user_flags($userid, false);
+        $plan = [
+            "finalizes_rubric" => $finalize,
+            "definitionid" => (int)$controller->get_definition()->id,
+            "submissionid" => (int)$submission->id,
+            "attemptnumber" => (int)$submission->attemptnumber,
+            "workflowstate" => $finalize && $instance->markingworkflow ? ASSIGN_MARKING_WORKFLOW_STATE_INMARKING
+                : (string)($flags->workflowstate ?? ""),
+            "markingworkflow" => (bool)$instance->markingworkflow,
+            "criteria" => $filling["criteria"],
+        ];
+        $plan["rubric_state_sha256"] = self::rubric_hash([
+            $plan, $submission, $grade, $flags, $controller->get_definition(), $instance->grade,
+        ]);
+        return [$assign, $submission, $controller, $filling, $plan];
+    }
+
+    /**
+     * Return a read-only rubric preview.
+     *
+     * @param array $a Tool arguments.
+     * @param authenticated_identity $identity Acting marker.
+     * @return array
+     */
+    public static function rubric_preview(array $a, authenticated_identity $identity): array {
+        [, , , , $plan] = self::rubric_target($a, $identity);
+        return $plan;
+    }
+
+    /**
+     * Reject changes between approval and execution.
+     *
+     * @param array $a Tool arguments.
+     * @param array $plan Recomputed grading plan.
+     * @return void
+     */
+    private static function require_rubric_plan(array $a, array $plan): void {
+        if (isset($a["expected_rubric_state_sha256"]) &&
+                !hash_equals($plan["rubric_state_sha256"], $a["expected_rubric_state_sha256"])) {
+            throw new api_exception("rubric_state_changed", 409);
+        }
+    }
+
+    /**
+     * Serialize MCP rubric and workflow mutations for the same assignment and student.
+     *
+     * @param array $a Tool arguments.
+     * @return \core\lock\lock
+     */
+    private static function rubric_lock(array $a): \core\lock\lock {
+        $factory = \core\lock\lock_config::get_lock_factory("local_mcp");
+        $lock = $factory->get_lock("assign_rubric_" . (int)$a["cmid"] . "_" . (int)$a["userid"], 5);
+        if (!$lock) {
+            throw new api_exception("rubric_busy", 409);
+        }
+        return $lock;
+    }
+
+    /**
+     * Persist an assignment grade via the native API, preserving gradebook feedback plugins.
+     *
+     * @param assign $assign Assignment.
+     * @param object $grade Native grade record.
+     * @return void
+     */
+    private static function update_assignment_grade(assign $assign, object $grade): void {
+        $config = $assign->get_admin_config();
+        foreach ($assign->get_feedback_plugins() as $plugin) {
+            if ($plugin->is_enabled() && $plugin->is_visible() &&
+                    "assignfeedback_" . $plugin->get_type() === ($config->feedback_plugin_for_gradebook ?? "")) {
+                $grade->feedbacktext = $plugin->text_for_gradebook($grade);
+                $grade->feedbackformat = $plugin->format_for_gradebook($grade);
+                $grade->feedbackfiles = $plugin->files_for_gradebook($grade);
+            }
+        }
+        if (!$assign->update_grade($grade)) {
+            throw new api_exception("grade_save_failed", 409);
+        }
+    }
+
+    /**
+     * Set the workflow flags before publishing any grade to the native gradebook.
+     *
+     * @param assign $assign Assignment.
+     * @param int $userid Student ID.
+     * @param string $state Desired state.
+     * @param bool $finalizing True when saving a newly finalized grade.
+     * @return bool Whether the state changed.
+     */
+    private static function update_workflow_flags(assign $assign, int $userid, string $state, bool $finalizing = false): bool {
+        $flags = $assign->get_user_flags($userid, true);
+        $changed = (string)$flags->workflowstate !== $state;
+        $flags->workflowstate = $state;
+        if ($state === ASSIGN_MARKING_WORKFLOW_STATE_RELEASED) {
+            $flags->mailed = 0;
+        } else if ($finalizing) {
+            $flags->mailed = 2;
+        }
+        if (!$assign->update_user_flags($flags)) {
+            throw new api_exception("workflow_update_failed", 500);
+        }
+        return $changed;
+    }
+
+    /**
+     * Record a native marking workflow event.
+     *
+     * @param assign $assign Assignment.
+     * @param int $userid Student ID.
+     * @param string $state New state.
+     * @return void
+     */
+    private static function workflow_event(assign $assign, int $userid, string $state): void {
         global $DB;
-        $assign = self::student((int)$a["cmid"], (int)$a["userid"], $identity);
+        $user = $DB->get_record("user", ["id" => $userid], "*", MUST_EXIST);
+        \mod_assign\event\workflow_state_updated::create_from_user($assign, $user, $state)->trigger();
+    }
+
+    /**
+     * Activate a complete native rubric instance and save its calculated grade atomically.
+     *
+     * @param assign $assign Assignment.
+     * @param object $grade Grade for the current submission attempt.
+     * @param \gradingform_rubric_instance $draft Incomplete rubric.
+     * @param array $filling Native rubric form values.
+     * @param authenticated_identity $identity Acting marker.
+     * @param string|null $state Unreleased workflow state, or null without workflow.
+     * @return float
+     */
+    private static function finalize_rubric(assign $assign, object $grade, \gradingform_rubric_instance $draft,
+            array $filling, authenticated_identity $identity, ?string $state): float {
+        if ($draft->get_status() != \gradingform_instance::INSTANCE_STATUS_INCOMPLETE ||
+                !$draft->validate_grading_element($filling)) {
+            throw new api_exception("invalid_rubric_criteria", 409);
+        }
+        self::rubric_grade_range($assign, $draft->get_controller());
+        $mark = (float)$draft->submit_and_get_grade($filling, $grade->id);
+        if (!is_finite($mark) || $mark < 0) {
+            throw new api_exception("invalid_grade", 409);
+        }
+        $grade->grade = $mark;
+        $grade->grader = $identity->userid;
+        $changed = $state !== null && self::update_workflow_flags($assign, (int)$grade->userid, $state, true);
+        self::update_assignment_grade($assign, $grade);
+        if ($changed) {
+            self::workflow_event($assign, (int)$grade->userid, $state);
+        }
+        return $mark;
+    }
+
+    /**
+     * Save an unreleased rubric draft, or explicitly finalize it into a grade.
+     *
+     * @param array $a Tool arguments.
+     * @param authenticated_identity $identity Acting marker.
+     * @return array
+     */
+    public static function rubric_draft(array $a, authenticated_identity $identity): array {
+        global $DB;
+        $lock = self::rubric_lock($a);
+        try {
+            [$assign, $submission, $controller, $filling, $plan] = self::rubric_target($a, $identity);
+            self::require_rubric_plan($a, $plan);
+            $transaction = $DB->start_delegated_transaction();
+            try {
+                $grade = $assign->get_user_grade((int)$a["userid"], true, (int)$submission->attemptnumber);
+                $draft = $controller->get_or_create_instance(0, $identity->userid, $grade->id);
+                $result = [
+                    "cmid" => (int)$a["cmid"], "userid" => (int)$a["userid"],
+                    "gradinginstanceid" => (int)$draft->get_id(), "definitionid" => $plan["definitionid"],
+                ];
+                if ($plan["finalizes_rubric"]) {
+                    $state = $plan["markingworkflow"] ? ASSIGN_MARKING_WORKFLOW_STATE_INMARKING : null;
+                    $mark = self::finalize_rubric($assign, $grade, $draft, $filling, $identity, $state);
+                    $result += ["draft_saved" => false, "graded" => true, "grade" => $mark,
+                        "published" => !$plan["markingworkflow"], "workflowstate" => $state,
+                        "note" => $state !== null ? "Not released; awaiting workflow approval"
+                            : "Moodle makes grades visible according to course gradebook visibility settings"];
+                } else {
+                    $draft->update($filling);
+                    $result += ["draft_saved" => true, "published" => false];
+                }
+                $transaction->allow_commit();
+                return $result;
+            } catch (\Throwable $exception) {
+                $transaction->rollback($exception);
+            }
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Resolve the workflow change and, for an ungraded ready-for-review request, the marker's complete draft.
+     *
+     * @param array $a Tool arguments.
+     * @param authenticated_identity $identity Acting marker.
+     * @return array
+     */
+    private static function workflow_target(array $a, authenticated_identity $identity): array {
+        global $DB;
+        $userid = (int)$a["userid"];
+        $assign = self::student((int)$a["cmid"], $userid, $identity);
         if (empty($assign->get_instance()->markingworkflow)) {
             throw new api_exception("marking_workflow_disabled", 409);
         }
@@ -548,25 +812,124 @@ final class service {
                  !has_capability("mod/assign:managegrades", $assign->get_context(), $identity->userid))) {
             throw new api_exception("permission_denied", 403);
         }
-        $grade = $assign->get_user_grade((int)$a["userid"], false);
-        if (!$grade || (float)$grade->grade < 0 || $assign->grading_disabled((int)$a["userid"])) {
-            throw new api_exception("grade_missing_or_locked", 409);
-        }
-        $flags = $assign->get_user_flags((int)$a["userid"], true);
-        if ((string)$flags->workflowstate !== (string)$a["expected_state"]) {
+        $flags = $assign->get_user_flags($userid, false);
+        if ((string)($flags->workflowstate ?? "") !== (string)$a["expected_state"]) {
             throw new api_exception("workflow_changed", 409);
         }
-        $flags->workflowstate = $state;
-        if ($state === "released") {
-            $flags->mailed = 0;
+        $submission = $assign->get_user_submission($userid, false);
+        if ($submission) {
+            $grade = $assign->get_user_grade($userid, false, (int)$submission->attemptnumber);
+        } else {
+            // Avoid creating a submission when previewing an already graded student.
+            $grades = $DB->get_records("assign_grades", [
+                "assignment" => $assign->get_instance()->id, "userid" => $userid,
+            ], "attemptnumber DESC, id DESC", "*", 0, 1);
+            $grade = reset($grades);
         }
-        if (!$assign->update_user_flags($flags)) {
-            throw new api_exception("workflow_update_failed", 500);
+        if (!$grade || $assign->grading_disabled($userid)) {
+            throw new api_exception("grade_missing_or_locked", 409);
         }
-        $assign->update_grade($grade);
-        $user = $DB->get_record("user", ["id" => (int)$a["userid"]], "*", MUST_EXIST);
-        \mod_assign\event\workflow_state_updated::create_from_user($assign, $user, $state)->trigger();
-        return ["cmid" => (int)$a["cmid"], "userid" => (int)$a["userid"],
-            "state" => $state, "released" => $state === "released"];
+
+        $draft = null;
+        $filling = null;
+        $definition = null;
+        $draftrecord = null;
+        $mark = $grade->grade !== null ? (float)$grade->grade : -1.0;
+        if ($mark < 0) {
+            if ($state !== ASSIGN_MARKING_WORKFLOW_STATE_READYFORREVIEW || !$submission ||
+                    $submission->status !== ASSIGN_SUBMISSION_STATUS_SUBMITTED) {
+                throw new api_exception("grade_missing_or_locked", 409);
+            }
+            self::require_rubric_marker($assign, $userid, $identity);
+            $controller = self::rubric_controller($assign);
+            $definition = $controller->get_definition();
+            $drafts = $DB->get_records("grading_instances", [
+                "definitionid" => $definition->id, "itemid" => $grade->id, "raterid" => $identity->userid,
+                "status" => \gradingform_instance::INSTANCE_STATUS_INCOMPLETE,
+            ], "timemodified DESC, id DESC", "*", 0, 1);
+            $draftrecord = reset($drafts);
+            if (!$draftrecord) {
+                throw new api_exception("rubric_draft_not_found", 409);
+            }
+            if ((int)$draftrecord->timemodified < (int)$submission->timemodified) {
+                throw new api_exception("submission_changed", 409);
+            }
+            // Use the exact saved instance without get_or_create_instance's mutation during preview.
+            $draft = new \gradingform_rubric_instance($controller, $draftrecord);
+            $filling = $draft->get_rubric_filling();
+            if (!$draft->validate_grading_element($filling) ||
+                    count($filling["criteria"]) !== count($definition->rubric_criteria)) {
+                throw new api_exception("invalid_rubric_criteria", 409);
+            }
+            ksort($filling["criteria"]);
+            self::rubric_grade_range($assign, $controller);
+            $mark = (float)$draft->get_grade();
+            if (!is_finite($mark) || $mark < 0) {
+                throw new api_exception("invalid_grade", 409);
+            }
+        }
+        $plan = [
+            "current_state" => (string)($flags->workflowstate ?? ""), "state" => $state,
+            "finalizes_rubric" => $draft !== null, "grade" => $mark,
+            "gradinginstanceid" => $draft ? (int)$draft->get_id() : null,
+            "attemptnumber" => (int)$grade->attemptnumber,
+            "released" => $state === ASSIGN_MARKING_WORKFLOW_STATE_RELEASED,
+        ];
+        $plan["rubric_state_sha256"] = self::rubric_hash([
+            $plan, $submission, $grade, $flags, $definition, $draftrecord, $filling, $assign->get_instance()->grade,
+        ]);
+        return [$assign, $grade, $draft, $filling, $plan];
+    }
+
+    /**
+     * Preview a workflow change and any resulting rubric grade.
+     *
+     * @param array $a Tool arguments.
+     * @param authenticated_identity $identity Acting marker.
+     * @return array
+     */
+    public static function workflow_preview(array $a, authenticated_identity $identity): array {
+        [, , , , $plan] = self::workflow_target($a, $identity);
+        return $plan;
+    }
+
+    /**
+     * Update marking workflow, finalizing the current complete rubric on ready-for-review when necessary.
+     *
+     * @param array $a Tool arguments.
+     * @param authenticated_identity $identity Acting marker.
+     * @return array
+     */
+    public static function workflow(array $a, authenticated_identity $identity): array {
+        global $DB;
+        $lock = self::rubric_lock($a);
+        try {
+            [$assign, $grade, $draft, $filling, $plan] = self::workflow_target($a, $identity);
+            self::require_rubric_plan($a, $plan);
+            $userid = (int)$a["userid"];
+            $state = $plan["state"];
+            $transaction = $DB->start_delegated_transaction();
+            try {
+                if ($draft) {
+                    $mark = self::finalize_rubric($assign, $grade, $draft, $filling, $identity, $state);
+                    if (abs($mark - $plan["grade"]) > 0.00001) {
+                        throw new api_exception("rubric_state_changed", 409);
+                    }
+                } else {
+                    self::update_workflow_flags($assign, $userid, $state);
+                    self::update_assignment_grade($assign, $grade);
+                    self::workflow_event($assign, $userid, $state);
+                    $mark = $plan["grade"];
+                }
+                $transaction->allow_commit();
+                return ["cmid" => (int)$a["cmid"], "userid" => $userid,
+                    "state" => $state, "released" => $plan["released"], "grade" => $mark,
+                    "rubric_finalized" => $plan["finalizes_rubric"]];
+            } catch (\Throwable $exception) {
+                $transaction->rollback($exception);
+            }
+        } finally {
+            $lock->release();
+        }
     }
 }

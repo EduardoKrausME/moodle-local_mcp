@@ -31,7 +31,7 @@ use local_mcp\write\preview_labels;
 use mcptool_assign\service;
 
 /**
- * Move a graded submission to another authorized workflow state.
+ * Move a graded submission to an authorized workflow state. Ready for review finalizes an ungraded complete rubric draft.
  */
 final class set_marking_workflow extends \local_mcp\write\tool\base_tool {
     /**
@@ -58,7 +58,8 @@ final class set_marking_workflow extends \local_mcp\write\tool\base_tool {
      * @return string Return value.
      */
     public function get_description(): string {
-        return "Move a graded submission to another authorized workflow state.";
+        return "Move a graded submission to an authorized workflow state. "
+            . "Ready for review finalizes an ungraded complete rubric draft.";
     }
 
     /**
@@ -109,7 +110,7 @@ final class set_marking_workflow extends \local_mcp\write\tool\base_tool {
         $assignment = service::student((int)$arguments["cmid"],
             (int)$arguments["userid"], $identity);
         return ["operation" => $this->get_name(), "arguments" => $arguments,
-            "requires_confirmation" => true] + preview_labels::assignment(
+            "requires_confirmation" => true] + service::workflow_preview($arguments, $identity) + preview_labels::assignment(
                 $assignment, (int)$arguments["userid"], $identity->userid);
     }
 
