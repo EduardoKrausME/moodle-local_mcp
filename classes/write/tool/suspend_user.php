@@ -26,6 +26,8 @@ namespace local_mcp\write\tool;
 
 use context;
 use context_user;
+use core\user;
+use local_mcp\security\account_guard;
 use local_mcp\security\authenticated_identity;
 use local_mcp\security\input_guard;
 use local_mcp\exception\api_exception;
@@ -58,7 +60,9 @@ final class suspend_user extends base_tool {
      * @return string Return value.
      */
     public function get_description(): string {
-        return 'Suspend a Moodle user account.';
+        return 'Suspend a Moodle user account and end its sessions. Site administrators and the connected account '
+            . 'cannot be suspended through MCP. Manage administrator membership in Moodle: '
+            . account_guard::administrators_url();
     }
 
     /**
@@ -94,16 +98,62 @@ final class suspend_user extends base_tool {
     }
 
     /**
-     * Method execute.
+     * Check the same target before confirmation and execution.
      *
-     * @param array $arguments Parameter arguments.
-     * @param authenticated_identity $identity Parameter identity.
-     * @return array Return value.
+     * @param array $arguments Tool arguments.
+     * @param authenticated_identity $identity Connected user.
+     * @return \stdClass
+     */
+    private function target(array $arguments, authenticated_identity $identity): \stdClass {
+        $userid = (int)$arguments['userid'];
+        $user = account_guard::target($userid, $identity);
+        if ($userid === $identity->userid) {
+            throw new api_exception('permission_denied', 403, '', [], 'You cannot suspend your own account.');
+        }
+        return $user;
+    }
+
+    /**
+     * Validate the target without changing account data or sessions.
+     *
+     * @param array $arguments Tool arguments.
+     * @param authenticated_identity $identity Connected user.
+     * @return array
+     */
+    public function preview(array $arguments, authenticated_identity $identity): array {
+        $user = $this->target($arguments, $identity);
+        return parent::preview($arguments, $identity) + ['already_suspended' => (bool)$user->suspended];
+    }
+
+    /**
+     * Suspend an eligible account using the native user API and terminate its sessions.
+     *
+     * @param array $arguments Tool arguments.
+     * @param authenticated_identity $identity Connected user.
+     * @return array
      */
     public function execute(array $arguments, authenticated_identity $identity): array {
-        global $CFG;
+        global $CFG, $DB;
         require_once($CFG->dirroot . '/user/lib.php');
-        user_update_user((object)['id' => (int)$arguments['userid'], 'suspended' => 1], false, false);
-        return ['suspended' => true, 'userid' => (int)$arguments['userid']];
+        $target = $this->target($arguments, $identity);
+        $userid = (int)$target->id;
+        if (empty($target->suspended)) {
+            $update = (object)['id' => $userid, 'suspended' => 1];
+            if (method_exists(user::class, 'update_user')) {
+                user::update_user($update, false);
+            } else {
+                user_update_user($update, false);
+            }
+            if (!(int)$DB->get_field('user', 'suspended', ['id' => $userid, 'deleted' => 0], MUST_EXIST)) {
+                throw new api_exception('user_update_not_persisted', 500);
+            }
+        }
+        // Moodle 3.10 and 4.0 use the older native session API.
+        if (method_exists(\core\session\manager::class, 'destroy_user_sessions')) {
+            \core\session\manager::destroy_user_sessions($userid);
+        } else {
+            \core\session\manager::kill_user_sessions($userid);
+        }
+        return ['suspended' => true, 'userid' => $userid];
     }
 }

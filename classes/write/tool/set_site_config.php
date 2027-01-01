@@ -31,6 +31,7 @@ use dml_transaction_exception;
 use local_mcp\audit\logger;
 use local_mcp\config\site_config;
 use local_mcp\exception\api_exception;
+use local_mcp\security\account_guard;
 use local_mcp\security\authenticated_identity;
 use local_mcp\security\capability_guard;
 
@@ -66,7 +67,8 @@ final class set_site_config extends base_tool {
             . 'after displaying the old/new values and obtaining explicit confirmation. '
             . 'Values must be strings (for example 0, 1 or 32767). To replace Dashboard with '
             . 'My courses send enabledashboard=0, enablemycourses=1 and defaulthomepage=3 in one batch. '
-            . 'Secrets, arbitrary keys and plugin configurations are not supported.';
+            . 'Secrets, arbitrary keys and plugin configurations are not supported. '
+            . 'Manage site administrators in Moodle: ' . account_guard::administrators_url();
     }
 
     /**
@@ -175,6 +177,7 @@ final class set_site_config extends base_tool {
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
         $this->assert_admin($identity);
+        account_guard::require_no_administrator_assignment($this->get_name(), $arguments);
         $settings = site_config::validate_batch($arguments['settings'] ?? []);
         $changes = [];
         foreach ($settings as $name => $value) {
@@ -207,6 +210,7 @@ final class set_site_config extends base_tool {
     public function execute(array $arguments, authenticated_identity $identity): array {
         global $DB;
         $this->assert_admin($identity);
+        account_guard::require_no_administrator_assignment($this->get_name(), $arguments);
         // The confirmation is checked by mcp_server before this method is reached.
         // Revalidate everything before the first mutation, including on the second call.
         $settings = site_config::validate_batch($arguments['settings'] ?? []);

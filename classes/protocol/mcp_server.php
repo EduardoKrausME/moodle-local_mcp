@@ -34,6 +34,7 @@ use local_mcp\event\write_operation_executed;
 use local_mcp\oauth\resource;
 use local_mcp\oauth\metadata;
 use local_mcp\exception\api_exception;
+use local_mcp\security\account_guard;
 use local_mcp\security\authenticated_identity;
 use local_mcp\security\capability_guard;
 use local_mcp\extension\manager as extension_manager;
@@ -684,7 +685,16 @@ final class mcp_server {
             $originalarguments = write_text_normalizer::normalize($originalarguments);
             $arguments = write_text_normalizer::normalize($arguments);
         }
-        tool_input_validator::validate($schema, $originalarguments);
+        try {
+            tool_input_validator::validate($schema, $originalarguments);
+        } catch (api_exception $exception) {
+            if ($iswrite && $exception->machinecode === 'invalid_params' &&
+                    account_guard::administrator_assignment_requested($name, $arguments)) {
+                $exception->details['site_admins_url'] = account_guard::administrators_url();
+                $exception->details['administrator_management'] = 'moodle_only';
+            }
+            throw $exception;
+        }
         // Legacy control parameters outside arguments must also preserve their JSON types.
         if (array_key_exists("confirmation_token", $params) && !is_string($params["confirmation_token"])) {
             throw new api_exception("invalid_params", 400, "Invalid confirmation token type.",

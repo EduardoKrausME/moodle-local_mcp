@@ -49,6 +49,11 @@ jobs:
             mariadb: '11.4'
 
           - php: '8.3'
+            moodle: 'MOODLE_502_STABLE'
+            postgres: '17'
+            mariadb: '11.4'
+
+          - php: '8.3'
             moodle: 'MOODLE_503_STABLE'
             postgres: '17'
             mariadb: '11.4'

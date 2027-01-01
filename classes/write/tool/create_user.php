@@ -28,6 +28,7 @@ use context;
 use context_system;
 use core\user;
 use local_mcp\exception\api_exception;
+use local_mcp\security\account_guard;
 use local_mcp\security\authenticated_identity;
 use local_mcp\security\password_policy;
 
@@ -50,6 +51,8 @@ final class create_user extends base_tool {
         return 'Create a Moodle user using the core user API. A password is optional for manual '
             . 'authentication accounts. Before generating a password call get_password_policy; '
             . 'any supplied password is validated by Moodle and verified after creation. '
+            . 'This tool cannot assign administrator privileges. Manage site administrators in Moodle: '
+            . account_guard::administrators_url() . '. '
             . 'Never include the password in a preview or result. Current site password policy: '
             . json_encode(password_policy::current());
     }
@@ -113,6 +116,7 @@ final class create_user extends base_tool {
      * @return array
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
+        account_guard::require_no_administrator_assignment($this->get_name(), $arguments);
         $this->validate_password_request($arguments);
         $safe = $arguments;
         unset($safe['password']);
@@ -135,6 +139,7 @@ final class create_user extends base_tool {
     public function execute(array $arguments, authenticated_identity $identity): array {
         global $CFG, $DB;
         require_once($CFG->dirroot . '/user/lib.php');
+        account_guard::require_no_administrator_assignment($this->get_name(), $arguments);
         $this->validate_password_request($arguments);
         $user = (object)[
             'username' => clean_param($arguments['username'], PARAM_USERNAME),

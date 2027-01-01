@@ -28,6 +28,7 @@ use context;
 use context_user;
 use core\user;
 use local_mcp\exception\api_exception;
+use local_mcp\security\account_guard;
 use local_mcp\security\authenticated_identity;
 use local_mcp\security\password_policy;
 use stdClass;
@@ -52,6 +53,8 @@ final class update_user extends base_tool {
             . 'Call get_password_policy before generating a password. A password is checked against '
             . 'Moodle policy before confirmation and again before saving; failures return actionable errors. '
             . 'The password is never included in previews, results or audit logs. '
+            . 'Site administrator accounts cannot be changed through MCP; use the edit_url returned on denial. '
+            . 'Manage site administrator membership in Moodle: ' . account_guard::administrators_url() . '. '
             . 'Current site password policy: ' . json_encode(password_policy::current());
     }
 
@@ -85,26 +88,18 @@ final class update_user extends base_tool {
     }
 
     /**
-     * Guard password updates from accidentally modifying externally managed accounts.
+     * Validate a local password without allowing an external identity provider to be bypassed.
      *
-     * @param int $userid Target account.
-     * @param authenticated_identity $identity Actor.
-     * @return stdClass
-     * @throws api_exception
+     * @param array $arguments Tool arguments.
+     * @param stdClass $user Authorized account.
+     * @return void
      */
-    private function password_target(int $userid, authenticated_identity $identity): stdClass {
-        global $DB;
-        $user = $DB->get_record('user', ['id' => $userid, 'deleted' => 0],
-            'id,auth,password', MUST_EXIST);
+    private function validate_password_request(array $arguments, stdClass $user): void {
         if ($user->auth !== 'manual') {
             throw new api_exception('password_auth_unsupported', 400,
                 'Passwords for this authentication method must be changed in its identity provider.');
         }
-        if (is_siteadmin($userid) && !is_siteadmin($identity->userid)) {
-            throw new api_exception('permission_denied', 403,
-                'Only a site administrator may change an administrator password.');
-        }
-        return $user;
+        password_policy::validate($arguments['password'], $user);
     }
 
     /**
@@ -115,11 +110,12 @@ final class update_user extends base_tool {
      * @return array
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
+        account_guard::require_no_administrator_assignment($this->get_name(), $arguments);
+        $user = account_guard::target((int)$arguments['userid'], $identity);
         $fields = array_values(array_intersect(['firstname', 'lastname', 'email'], array_keys($arguments)));
         $preview = ['userid' => (int)$arguments['userid'], 'fields' => $fields];
         if (array_key_exists('password', $arguments)) {
-            $user = $this->password_target((int)$arguments['userid'], $identity);
-            password_policy::validate($arguments['password'], $user);
+            $this->validate_password_request($arguments, $user);
             $preview['password_change_requested'] = true;
             $preview['password_valid'] = true;
             $preview['password_policy'] = password_policy::current();
@@ -140,10 +136,11 @@ final class update_user extends base_tool {
         global $CFG, $DB;
         require_once($CFG->dirroot . '/user/lib.php');
         $userid = (int)$arguments['userid'];
+        account_guard::require_no_administrator_assignment($this->get_name(), $arguments);
+        $target = account_guard::target($userid, $identity);
         $changepassword = array_key_exists('password', $arguments);
         if ($changepassword) {
-            $target = $this->password_target($userid, $identity);
-            password_policy::validate($arguments['password'], $target);
+            $this->validate_password_request($arguments, $target);
         }
         $user = (object)['id' => $userid];
         $fields = [];
