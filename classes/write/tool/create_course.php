@@ -25,6 +25,7 @@
 namespace local_mcp\write\tool;
 
 use context;
+use context_course;
 use context_coursecat;
 use local_mcp\security\authenticated_identity;
 use local_mcp\course\file_url_normalizer;
@@ -115,7 +116,7 @@ final class create_course extends base_tool {
      * Safe preview that never returns the Base64 image to ChatGPT.
      *
      * @param array $arguments Arguments for the new course.
-     * @param authenticated_identity $identity Authenticated administrator.
+     * @param authenticated_identity $identity Authenticated user.
      * @return array Preview data.
      */
     public function preview(array $arguments, authenticated_identity $identity): array {
@@ -167,7 +168,7 @@ final class create_course extends base_tool {
      * Create a fully populated course, including its optional overview image.
      *
      * @param array $arguments New course fields.
-     * @param authenticated_identity $identity Authenticated administrator.
+     * @param authenticated_identity $identity Authenticated user.
      * @return array Created course metadata.
      */
     public function execute(array $arguments, authenticated_identity $identity): array {
@@ -207,6 +208,19 @@ final class create_course extends base_tool {
 
         $transaction = $DB->start_delegated_transaction();
         $course = create_course($record);
+        // Match course/edit.php: enrol the creator with the configured new-course role
+        // only if needed. The administrator enrolment setting is absent on older Moodle versions.
+        $context = context_course::instance($course->id, MUST_EXIST);
+        if (is_siteadmin($identity->userid)) {
+            $enroluser = !empty($CFG->enroladminnewcourse);
+        } else {
+            $enroluser = !is_viewing($context, $identity->userid, 'moodle/role:assign');
+        }
+        if (!empty($CFG->creatornewroleid) && $enroluser
+                && !is_enrolled($context, $identity->userid, 'moodle/role:assign')) {
+            enrol_try_internal_enrol($course->id, $identity->userid, $CFG->creatornewroleid);
+        }
+
         $image = null;
         if ($imagedata) {
             $image = image_service::replace((int)$course->id, $imagedata, $identity->userid)['image'];
