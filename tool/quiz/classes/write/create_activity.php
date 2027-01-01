@@ -312,7 +312,17 @@ final class create_activity extends activity_create_base {
                 "courseid" => $result["courseid"], "itemmodule" => "quiz",
                 "iteminstance" => $result["instanceid"], "itemtype" => "mod",
             ]);
-            $grade = (float)$DB->get_field("quiz", "grade", ["id" => $result["instanceid"]], MUST_EXIST);
+            // Review defaults are part of the approved plan. Verify the native quiz hook
+            // persisted the same masks before committing the activity creation.
+            $reviewmasks = \mcptool_quiz\quiz_review_service::masks($plan["settings"]["review"]);
+            $quiz = $DB->get_record("quiz", ["id" => $result["instanceid"]],
+                "id,grade," . implode(",", array_keys($reviewmasks)), MUST_EXIST);
+            foreach ($reviewmasks as $field => $mask) {
+                if ((int)$quiz->$field !== $mask) {
+                    throw new api_exception("quiz_layout_changed", 409, get_string("quizplanchanged", "mcptool_quiz"));
+                }
+            }
+            $grade = (float)$quiz->grade;
             if ($grade !== (float)$plan["settings"]["grade"] ||
                     ($grade === 0.0 && $result["gradebook_item_count"] !== 0)) {
                 throw new api_exception("invalid_params", 409, get_string("quizunexpectedgradeitem", "mcptool_quiz"));

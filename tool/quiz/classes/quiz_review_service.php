@@ -84,6 +84,9 @@ final class quiz_review_service {
         global $DB, $CFG;
         require_once($CFG->dirroot . "/mod/quiz/locallib.php");
         $columns = $DB->get_columns("quiz");
+        // The native quiz form initializes its review checkboxes from the site's quiz configuration.
+        // For updates, the stored quiz is the baseline instead, even when site defaults have changed.
+        $defaults = $existing ?? get_config("quiz");
         $review = [];
         $input = (array)$input;
         foreach (array_keys(self::PERIODS) as $period) {
@@ -101,7 +104,7 @@ final class quiz_review_service {
                     continue;
                 }
                 $review[$period][$field] = array_key_exists($field, $requested) ? (bool)$requested[$field]
-                    : ($existing !== null && (((int)$existing->$property & $mask) !== 0));
+                    : (((int)($defaults->$property ?? 0) & $mask) !== 0);
             }
         }
         foreach ($review as $period => $options) {
@@ -109,8 +112,9 @@ final class quiz_review_service {
             if (!empty($options["marks"]) && array_key_exists("maxmarks", $options) && !$options["maxmarks"]) {
                 if (!empty($requested["marks"]) && !array_key_exists("maxmarks", $requested)) {
                     $review[$period]["maxmarks"] = true;
-                } else if (array_key_exists("maxmarks", $requested) && !$requested["maxmarks"] &&
-                        empty($requested["marks"])) {
+                } else if (empty($requested["marks"]) && ($existing === null ||
+                        (array_key_exists("maxmarks", $requested) && !$requested["maxmarks"]))) {
+                    // The native form disables marks when maximum marks are disabled.
                     $review[$period]["marks"] = false;
                 } else {
                     throw new api_exception("invalid_params", 400, get_string("quizreviewmarksrequiremax", "mcptool_quiz"));
@@ -121,24 +125,32 @@ final class quiz_review_service {
                     if (!empty($requested[$field])) {
                         throw new api_exception("invalid_params", 400, get_string("quizreviewrequiresattempt", "mcptool_quiz"));
                     }
-                    if (array_key_exists("attempt", $requested) && !$requested["attempt"]) {
+                    if ($existing === null || (array_key_exists("attempt", $requested) && !$requested["attempt"])) {
                         $review[$period][$field] = false;
                     }
                 }
             }
         }
-        if (isset($input["during"]) && array_key_exists("attempt", (array)$input["during"]) &&
-                !$review["during"]["attempt"]) {
+        $during = (array)($input["during"] ?? []);
+        if (array_key_exists("attempt", $during) && !$review["during"]["attempt"]) {
             throw new api_exception("invalid_params", 400, get_string("quizreviewattemptrequired", "mcptool_quiz"));
         }
         $review["during"]["attempt"] = true;
         if (!empty($review["during"]["overallfeedback"])) {
-            throw new api_exception("invalid_params", 400, get_string("quizreviewoverallfeedbackduring", "mcptool_quiz"));
+            if ($existing !== null || !empty($during["overallfeedback"])) {
+                throw new api_exception("invalid_params", 400, get_string("quizreviewoverallfeedbackduring", "mcptool_quiz"));
+            }
+            // Overall feedback is always disabled during the attempt in the native form.
+            $review["during"]["overallfeedback"] = false;
         }
         if ($behaviour === "deferredfeedback") {
             foreach (["correctness", "marks", "specificfeedback", "generalfeedback", "rightanswer"] as $field) {
                 if (!empty($review["during"][$field])) {
-                    throw new api_exception("invalid_params", 400, get_string("quizreviewdeferredduring", "mcptool_quiz"));
+                    if ($existing !== null || !empty($during[$field])) {
+                        throw new api_exception("invalid_params", 400, get_string("quizreviewdeferredduring", "mcptool_quiz"));
+                    }
+                    // Inherited checkboxes disabled by the effective question behaviour are not submitted.
+                    $review["during"][$field] = false;
                 }
             }
         }

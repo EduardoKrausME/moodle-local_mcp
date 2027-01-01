@@ -52,7 +52,8 @@ final class quiz_review_settings_test extends advanced_testcase {
         $tool = new \mcptool_quiz\write\create_activity();
         $result = $tool->execute(["courseid" => $course->id, "sectionnum" => 0, "name" => "Review quiz",
             "visible" => false, "grade" => 0,
-            "review" => ["immediately_after" => ["attempt" => true, "generalfeedback" => true]]], $identity);
+            "review" => ["immediately_after" => ["attempt" => true, "generalfeedback" => true, "rightanswer" => false]],
+        ], $identity);
         $facts = quiz_audit_service::snapshot($result["cmid"], $identity)["facts"];
         $this->assertTrue($facts["quiz.review_attempt_immediately_after"]);
         $this->assertTrue($facts["quiz.review_generalfeedback_immediately_after"]);
@@ -245,5 +246,208 @@ final class quiz_review_settings_test extends advanced_testcase {
             }
         }
         $this->assertSame(0, $DB->count_records("quiz", ["course" => $course->id]));
+    }
+
+    /**
+     * Set the same initial site review mask for all fields supported by this Moodle version.
+     *
+     * @param int $mask Review mask.
+     * @return void
+     */
+    private function set_review_defaults(int $mask): void {
+        global $DB;
+        $columns = $DB->get_columns("quiz");
+        foreach (["attempt", "correctness", "maxmarks", "marks", "specificfeedback",
+                "generalfeedback", "rightanswer", "overallfeedback"] as $field) {
+            if (isset($columns["review" . $field])) {
+                set_config("review" . $field, $mask, "quiz");
+            }
+        }
+    }
+
+    /**
+     * Compare the actual quiz review columns with the native mask of the approved plan.
+     *
+     * @param int $quizid Quiz ID.
+     * @param array $review Approved review matrix.
+     * @return void
+     */
+    private function assert_review_persisted(int $quizid, array $review): void {
+        global $DB;
+        $record = $DB->get_record("quiz", ["id" => $quizid], "*", MUST_EXIST);
+        foreach (quiz_review_service::masks($review) as $property => $mask) {
+            $this->assertSame($mask, (int)$record->$property, $property);
+        }
+    }
+
+    /**
+     * A teacher's minimal creation request inherits the site review defaults, not zero masks.
+     *
+     * @return void
+     */
+    public function test_omitted_review_inherits_defaults_after_confirmation(): void {
+        global $DB, $CFG;
+        $this->resetAfterTest();
+        require_once($CFG->dirroot . "/mod/quiz/locallib.php");
+        $all = quiz_review_service::mask("during") | quiz_review_service::mask("immediately_after") |
+            quiz_review_service::mask("later_while_open") | quiz_review_service::mask("after_close");
+        $this->set_review_defaults($all);
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $teacher = $generator->create_user();
+        $generator->enrol_user($teacher->id, $course->id, "editingteacher");
+        $this->setUser($teacher);
+        $identity = new authenticated_identity((int)$teacher->id, "test", ["mcp:write"]);
+        $server = new \local_mcp\protocol\mcp_server("write");
+        $call = new \ReflectionMethod(\local_mcp\protocol\mcp_server::class, "call_tool");
+        if (PHP_VERSION_ID < 80100) {
+            $call->setAccessible(true);
+        }
+        $args = ["courseid" => (int)$course->id, "sectionnum" => 0, "name" => "Inherited review"];
+        $token = "test-review-defaults";
+        $pending = $call->invoke($server, "quiz_create_activity", $args, [], $identity, $token);
+        $this->assertTrue($pending["confirmation_required"]);
+        $this->assertFalse($DB->record_exists("quiz", ["course" => $course->id]));
+        $review = $pending["preview"]["settings"]["review"];
+        foreach (["immediately_after", "later_while_open", "after_close"] as $period) {
+            foreach ($review[$period] as $field => $enabled) {
+                $this->assertTrue($enabled, $period . "." . $field);
+            }
+        }
+        $this->assertTrue($review["during"]["attempt"]);
+        foreach (["correctness", "marks", "specificfeedback", "generalfeedback", "rightanswer", "overallfeedback"] as $field) {
+            $this->assertFalse($review["during"][$field], $field);
+        }
+        if (isset($review["during"]["maxmarks"])) {
+            $this->assertTrue($review["during"]["maxmarks"]);
+        }
+        $result = $call->invoke($server, "quiz_create_activity",
+            $args + ["confirmation_token" => $pending["confirmation_token"]], [], $identity, $token);
+        $this->assert_review_persisted($result["instanceid"], $review);
+        $quiz = $DB->get_record("quiz", ["id" => $result["instanceid"]], "*", MUST_EXIST);
+        $this->assertSame($all, (int)$quiz->reviewattempt);
+        $this->assertSame($all & ~quiz_review_service::mask("during"), (int)$quiz->reviewmarks);
+    }
+
+    /**
+     * Explicit overrides merge with heterogeneous site defaults, including zero masks.
+     *
+     * @return void
+     */
+    public function test_partial_review_merges_defaults_and_respects_dependencies(): void {
+        global $DB, $CFG, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        require_once($CFG->dirroot . "/mod/quiz/locallib.php");
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity((int)$USER->id, "test", ["mcp:write"]);
+        $immediate = quiz_review_service::mask("immediately_after");
+        $open = quiz_review_service::mask("later_while_open");
+        $closed = quiz_review_service::mask("after_close");
+        $this->set_review_defaults($immediate | $open | $closed);
+        set_config("reviewcorrectness", 0, "quiz");
+        set_config("reviewspecificfeedback", $open, "quiz");
+        set_config("reviewoverallfeedback", $closed, "quiz");
+        $tool = new \mcptool_quiz\write\create_activity();
+        $base = ["courseid" => (int)$course->id, "sectionnum" => 0, "name" => "Partial review"];
+        $default = $tool->preview($base, $identity)["settings"]["review"];
+        $this->assertSame($default, $tool->preview($base + ["review" => []], $identity)["settings"]["review"]);
+        $this->assertFalse($default["immediately_after"]["correctness"]);
+        $this->assertTrue($default["immediately_after"]["marks"]);
+        $this->assertFalse($default["immediately_after"]["specificfeedback"]);
+        $this->assertTrue($default["later_while_open"]["specificfeedback"]);
+        $this->assertTrue($default["after_close"]["overallfeedback"]);
+
+        $args = $base + ["review" => [
+            "immediately_after" => ["attempt" => false],
+            "later_while_open" => ["generalfeedback" => false],
+            "after_close" => ["rightanswer" => false],
+        ]];
+        if (isset($DB->get_columns("quiz")["reviewmaxmarks"])) {
+            $args["review"]["after_close"]["maxmarks"] = false;
+        }
+        $preview = $tool->preview($args, $identity);
+        $review = $preview["settings"]["review"];
+        $this->assertFalse($review["immediately_after"]["attempt"]);
+        foreach (["correctness", "specificfeedback", "generalfeedback", "rightanswer"] as $field) {
+            $this->assertFalse($review["immediately_after"][$field]);
+        }
+        $this->assertTrue($review["immediately_after"]["marks"]);
+        $this->assertFalse($review["later_while_open"]["generalfeedback"]);
+        $this->assertTrue($review["later_while_open"]["specificfeedback"]);
+        $this->assertFalse($review["after_close"]["rightanswer"]);
+        $this->assertTrue($review["after_close"]["overallfeedback"]);
+        if (isset($review["after_close"]["maxmarks"])) {
+            $this->assertFalse($review["after_close"]["maxmarks"]);
+            $this->assertFalse($review["after_close"]["marks"]);
+        }
+        $result = $tool->execute($args + ["expected_plan_sha256" => $preview["plan_sha256"]], $identity);
+        $this->assert_review_persisted($result["instanceid"], $review);
+
+        // Editing one field later must not replace the stored matrix with changed site defaults.
+        $this->set_review_defaults(0);
+        quiz_service::update(["cmid" => $result["cmid"],
+            "review" => ["later_while_open" => ["specificfeedback" => false]]], $identity);
+        $review["later_while_open"]["specificfeedback"] = false;
+        $this->assert_review_persisted($result["instanceid"], $review);
+    }
+
+    /**
+     * A site can deliberately disable all reviews without a fallback enabling them.
+     *
+     * @return void
+     */
+    public function test_zero_review_defaults_are_preserved(): void {
+        global $CFG, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        require_once($CFG->dirroot . "/mod/quiz/locallib.php");
+        $this->set_review_defaults(0);
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity((int)$USER->id, "test", ["mcp:write"]);
+        $tool = new \mcptool_quiz\write\create_activity();
+        $args = ["courseid" => (int)$course->id, "sectionnum" => 0, "name" => "Disabled reviews"];
+        $preview = $tool->preview($args, $identity);
+        $review = $preview["settings"]["review"];
+        foreach ($review as $period => $options) {
+            foreach ($options as $field => $enabled) {
+                $this->assertSame($period === "during" && $field === "attempt", $enabled);
+            }
+        }
+        $result = $tool->execute($args, $identity);
+        $this->assert_review_persisted($result["instanceid"], $review);
+    }
+
+    /**
+     * A changed site review default invalidates a previously approved creation plan.
+     *
+     * @return void
+     */
+    public function test_review_default_change_invalidates_confirmation(): void {
+        global $DB, $CFG, $USER;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        require_once($CFG->dirroot . "/mod/quiz/locallib.php");
+        $this->set_review_defaults(0);
+        $course = $this->getDataGenerator()->create_course();
+        $identity = new authenticated_identity((int)$USER->id, "test", ["mcp:write"]);
+        $server = new \local_mcp\protocol\mcp_server("write");
+        $call = new \ReflectionMethod(\local_mcp\protocol\mcp_server::class, "call_tool");
+        if (PHP_VERSION_ID < 80100) {
+            $call->setAccessible(true);
+        }
+        $args = ["courseid" => (int)$course->id, "sectionnum" => 0, "name" => "Stale review defaults"];
+        $token = "test-stale-review-defaults";
+        $pending = $call->invoke($server, "quiz_create_activity", $args, [], $identity, $token);
+        set_config("reviewattempt", quiz_review_service::mask("immediately_after"), "quiz");
+        try {
+            $call->invoke($server, "quiz_create_activity",
+                $args + ["confirmation_token" => $pending["confirmation_token"]], [], $identity, $token);
+            $this->fail("Approval with obsolete review defaults was accepted.");
+        } catch (api_exception $exception) {
+            $this->assertSame("confirmation_expired", $exception->machinecode);
+            $this->assertSame("arguments_mismatch", $exception->details["reason"]);
+            $this->assertFalse($DB->record_exists("quiz", ["course" => $course->id]));
+        }
     }
 }
